@@ -13,35 +13,41 @@ use crate::script::{Runtime, ScriptKind, SemanticsBase};
 use crate::{ContextMask, FileCtx, Rule, RuleMeta};
 
 static BASE: SemanticsBase = SemanticsBase {
-    source_vars: &[
-        "process.args",
-        "process.env",
-        "stdio.stdin",
-        "stdio.stdin.read",
-    ],
+    source_vars: &["process.args", "process.env"],
     source_calls: &[
         "fs.readFile",
         "fs.readDir",
         "fs.metadata",
         "net.request",
         "serde.decode",
-        "stdio.read",
+        "serde.decompress",
+        "stdio.readLine",
+        "stdio.readToEnd",
     ],
-    serve_calls: &["net.serve"],
+    serve_calls: &["net.serve", "net.http.serve"],
     command_sinks: &["process.exec", "process.create"],
     path_first_sinks: &[
         "fs.readFile",
         "fs.writeFile",
+        "fs.writeDir",
         "fs.removeFile",
         "fs.removeDir",
         "fs.move",
         "fs.copy",
         "fs.readDir",
         "fs.metadata",
+        "fs.isFile",
+        "fs.isDir",
     ],
     path_any_sinks: &[],
-    url_sinks: &["net.request"],
-    log_sinks: &["print", "stdio.write"],
+    url_sinks: &[
+        "net.request",
+        "net.socket",
+        "net.http.request",
+        "net.ws.connect",
+        "net.tcp.connect",
+    ],
+    log_sinks: &["print", "stdio.write", "stdio.ewrite"],
 };
 
 pub(crate) fn base() -> &'static SemanticsBase {

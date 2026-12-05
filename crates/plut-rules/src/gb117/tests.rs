@@ -50,6 +50,36 @@ fn stays_quiet_with_an_owner_check() {
 }
 
 #[test]
+fn fires_when_the_owner_check_is_on_a_sibling_branch() {
+    assert_eq!(
+        check(
+            "SmeersLightsHandler.OnServerEvent:Connect(function(player, data)\n\
+             \tif data then\n\
+             \t\tlocal vehicle = getVehicle(player)\n\
+             \t\tif vehicle.Owner.Value ~= player then return end\n\
+             \tend\n\
+             \tprocess(data)\n\
+             end)"
+        ),
+        1
+    );
+}
+
+#[test]
+fn stays_quiet_with_an_assert_owner_check() {
+    assert_eq!(
+        check(
+            "SmeersLightsHandler.OnServerEvent:Connect(function(player, data)\n\
+             \tlocal vehicle = getVehicle(player)\n\
+             \tassert(vehicle.Owner.Value == player)\n\
+             \tprocess(data)\n\
+             end)"
+        ),
+        0
+    );
+}
+
+#[test]
 fn stays_quiet_with_a_session_token() {
     assert_eq!(
         check(

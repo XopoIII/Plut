@@ -40,7 +40,7 @@ while IFS="$tab" read -r rule repo commit dir path note; do
     sub="$target"
     [ "$dir" = "." ] || sub="$target/$dir"
 
-    json=$("$bin" --format json "$sub" 2>/dev/null || true)
+    json=$("$bin" --format json "$sub" --target roblox --contexts paths 2>/dev/null || true)
     if [ -z "$json" ]; then
         result="miss"
     else

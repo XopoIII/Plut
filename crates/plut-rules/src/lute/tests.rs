@@ -67,6 +67,24 @@ fn config_adds_sources_sinks_and_sanitizers() {
 }
 
 #[test]
+fn the_process_namespace_is_not_a_source() {
+    assert_eq!(
+        check(
+            &Lt002,
+            "local executable = process.execPath()\nfs.copy(executable, \"bin/lute\")\n"
+        ),
+        0
+    );
+    assert_eq!(
+        check(
+            &Lt001,
+            "process.run({ process.execPath(), \"setup\" }, { stdio = \"inherit\" })\n"
+        ),
+        0
+    );
+}
+
+#[test]
 fn command_injection() {
     let source = "local args = process.args\nprocess.run({ \"sh\", args[1] })\n";
     assert_eq!(check(&Lt001, source), 1);

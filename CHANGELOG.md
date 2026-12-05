@@ -1,5 +1,51 @@
 # Changelog
 
+## v2.11.0 - 2026-12-06
+
+Ownership precision, plain-tree contexts, and standalone source seeding.
+
+### Added
+
+- `[project] contexts = "suffixes" | "paths"` and `--contexts`. A plain Roblox tree
+  without a Rojo project can opt into `ServerScriptService`, `src/server`, `src/client`
+  and `src/shared` for run context. The default stays `suffixes`, so a LuneBlox or Lute
+  tree is not treated as a Roblox game by accident.
+- The key that selected a server instance carries an `OwnerKey` fact when the instance
+  passes an ownership check. A callee that looks the same object up again from the key
+  stays quiet; a check on a different object does not suppress it.
+- LuneBlox semantics cover `fs.writeDir`, `fs.isFile`, `fs.isDir`, `net.socket`,
+  `net.http.request`, `net.ws.connect`, `net.tcp.connect`, `net.http.serve`,
+  `stdio.readLine`, `stdio.readToEnd`, `serde.decompress` and `stdio.ewrite`.
+- `plut trace --stats` prints trust-boundary coverage: handlers, handlers with a client
+  argument, handlers with a tainted argument, handlers reaching a modeled sink, and the
+  ratio.
+
+### Changed
+
+- `GB117` reads the built-in `Owner` comparison from the control-flow state at the first
+  action, so a check on a sibling branch no longer suppresses the finding. The
+  configured markers (`vehicleTokens`, `IsDescendantOf`) stay lexical.
+- The control-flow transfer treats `assert(condition)` as applying the condition's true
+  facts on the continuing path, so an assertion is a sanitizer for the code after it.
+
+### Fixed
+
+- Simulated standalone sources (`process.args`, `process.env`) no longer taint their
+  parent namespace, so `process.cwd()` and `process.execPath()` stay clean. This removed
+  seven false positives from the Lute corpus without changing a rule default.
+- The corpus scripts pass `--target roblox --contexts paths` explicitly. A plain tree
+  has defaulted to the `bare` target since 2.4, so `gb118-report.sh`,
+  `corpus-report.sh` and `vulnerable-report.sh` were skipping the Roblox rules on
+  directories without a sourcemap. The expected counts were measured before the target
+  split. `corpus-report.sh` also no longer counts the standalone corpus as a precision
+  project.
+- A caller's ownership check now protects a callee only when every path to the call
+  carries it. A check on a sibling branch, or after the call, no longer suppresses the
+  finding.
+- Sanitizer facts are copied from the caller argument to the callee parameter for
+  non-closure calls. The copy previously read the empty callee state, so `Owner`,
+  `IsDescendantOf` and the other facts were lost across a call.
+
 ## v2.10.0 - 2026-12-05
 
 Semantics overrides and report metadata.

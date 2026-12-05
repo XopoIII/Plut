@@ -44,6 +44,10 @@ pub enum Sanitizer {
     /// `x.Owner.Value == player` or an equivalent ownership comparison. The fact is
     /// attached to `x`, the object, and only on the branch where the check holds.
     Owner,
+    /// The key that selected an object has been ownership-checked. The fact lives on
+    /// the key binding, so it crosses a call when the caller passes the key instead of
+    /// the object (`if item.Owner... then Handlers.destroy(player, id) end`).
+    OwnerKey,
 }
 
 /// A set of sanitizer checks. This is a must-analysis set: a binding is sanitized

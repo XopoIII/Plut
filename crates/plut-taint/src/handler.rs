@@ -229,6 +229,8 @@ mod tests {
     use plut_syntax::ParsedFile;
 
     use super::{HandlerTarget, handler_paths, handlers};
+    use crate::sanitizer::Sanitizer;
+    use crate::state::Binding;
 
     #[test]
     fn finds_an_on_server_event_handler() {
@@ -240,6 +242,29 @@ mod tests {
         let handlers = handlers(&parsed.ast);
         assert_eq!(handlers.len(), 1);
         assert_eq!(handlers[0].params, ["amount", "item"]);
+    }
+
+    #[test]
+    fn an_owner_guard_marks_the_selection_key() {
+        let parsed = ParsedFile::parse(
+            "Remote.OnServerEvent:Connect(function(player, id)\n\
+             \tlocal item = ServerStorage.Items:FindFirstChild(id)\n\
+             \tif item.Owner.Value ~= player then return end\n\
+             \tprint(item)\n\
+             end)",
+        )
+        .expect("parse");
+        let mut handlers = handlers(&parsed.ast);
+        let handler = handlers.remove(0);
+        let states = handler.analyze();
+        let id = Binding::from("id");
+        assert!(
+            states
+                .iter()
+                .flatten()
+                .any(|state| state.is_sanitized(&id, Sanitizer::OwnerKey)),
+            "the selection key was not marked"
+        );
     }
 
     #[test]

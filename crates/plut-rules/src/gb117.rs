@@ -21,6 +21,7 @@ use plut_syntax::full_moon::ast::{
 use plut_syntax::full_moon::node::Node as NodeTrait;
 use plut_syntax::full_moon::tokenizer::Position;
 use plut_syntax::full_moon::visitors::Visitor;
+use plut_taint::{Binding, Cfg, Node, State};
 
 use crate::gb103::resolve;
 use crate::gb113::cross;
@@ -282,18 +283,63 @@ fn uses_client_request(body: &FunctionBody) -> bool {
 /// Whether an ownership check runs before the first statement that can act on the car.
 ///
 /// A check after the action still leaves the action unprotected, so it is not a guard.
+/// The built-in `Owner` comparison is path-sensitive: a check on a sibling branch or
+/// after the call does not protect the action. The configured markers (a session token,
+/// `IsDescendantOf`, an `assert`) stay lexical because the taint engine does not model
+/// them.
 fn guarded_before_action(body: &FunctionBody, sanitizers: &[String]) -> bool {
     let Some(action) = first_action(body.block()) else {
         return false;
     };
-    guard::has_ownership_check_before(body, action, sanitizers)
+    if owner_gate_at(body, action) {
+        return true;
+    }
+    let others: Vec<String> = sanitizers
+        .iter()
+        .filter(|name| !name.eq_ignore_ascii_case("owner"))
+        .cloned()
+        .collect();
+    guard::has_ownership_check_before(body, action, &others)
+}
+
+/// Whether every path to the action has passed an `Owner` comparison.
+fn owner_gate_at(body: &FunctionBody, action: usize) -> bool {
+    let player = body
+        .parameters()
+        .iter()
+        .find_map(|parameter| match parameter {
+            Parameter::Name(token) => Some(Binding::new(token.token().to_string())),
+            _ => None,
+        });
+    let cfg = Cfg::build_with_player(body.block(), player);
+    let states = cfg.analyze(State::default());
+    states.iter().enumerate().any(|(id, state)| {
+        state
+            .as_ref()
+            .is_some_and(|state| node_start(cfg.node(id)) == Some(action) && state.owner_gate())
+    })
+}
+
+fn node_start(node: &Node<'_>) -> Option<usize> {
+    match node {
+        Node::Stmt(statement) => statement.start_position().map(Position::bytes),
+        Node::Condition(expression) => expression.start_position().map(Position::bytes),
+        Node::Last(statement) => statement.start_position().map(Position::bytes),
+        _ => None,
+    }
 }
 
 /// The start of the first call or assignment that can have a side effect.
 fn first_action(block: &Block) -> Option<usize> {
     for statement in block.stmts() {
         match statement {
-            Stmt::FunctionCall(call) => return position(call),
+            Stmt::FunctionCall(call) => {
+                // `assert` is a check, not an action; the state after it is what the
+                // ownership gate is read from.
+                if !is_assert(call) {
+                    return position(call);
+                }
+            }
             Stmt::Assignment(assignment) => return position(assignment),
             Stmt::CompoundAssignment(assignment) => return position(assignment),
             Stmt::Do(node) => return first_action(node.block()),
@@ -326,6 +372,14 @@ fn first_action(block: &Block) -> Option<usize> {
 
 fn position(node: &impl NodeTrait) -> Option<usize> {
     node.start_position().map(Position::bytes)
+}
+
+fn is_assert(call: &FunctionCall) -> bool {
+    matches!(
+        call.prefix(),
+        plut_syntax::full_moon::ast::Prefix::Name(token)
+            if token.token().to_string() == "assert"
+    )
 }
 
 fn remote_label(text: &str, remotes: &[String], hint: Option<&str>) -> Option<String> {

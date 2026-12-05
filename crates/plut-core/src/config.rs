@@ -7,6 +7,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Error;
 
+mod contexts;
+
+pub use contexts::Contexts;
+
 /// Project-level configuration, read from `plut.toml` at the project root.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -297,6 +301,8 @@ pub struct ProjectConfig {
     pub model: Model,
     /// `auto` or a list of `roblox`, `lute`, `luneblox`, `bare`.
     pub targets: TargetsConfig,
+    /// How a plain tree assigns a run context: `suffixes` (default) or `paths`.
+    pub contexts: Contexts,
 }
 
 impl Default for ProjectConfig {
@@ -305,6 +311,7 @@ impl Default for ProjectConfig {
             sourcemap: "auto".to_owned(),
             model: Model::Auto,
             targets: TargetsConfig::Auto,
+            contexts: Contexts::Suffixes,
         }
     }
 }
@@ -385,6 +392,16 @@ mod tests {
             config.project.targets.resolve(true),
             vec![super::Target::Bare]
         );
+    }
+
+    #[test]
+    fn contexts_default_to_suffixes_and_accept_paths() {
+        let config: Config = toml::from_str("").expect("empty config");
+        assert_eq!(config.project.contexts, super::Contexts::Suffixes);
+
+        let config: Config =
+            toml::from_str("[project]\ncontexts = \"paths\"\n").expect("contexts config");
+        assert_eq!(config.project.contexts, super::Contexts::Paths);
     }
 
     #[test]

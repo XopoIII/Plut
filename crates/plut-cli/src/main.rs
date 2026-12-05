@@ -55,6 +55,10 @@ struct Cli {
     #[arg(long, value_enum)]
     model: Option<ModelLevel>,
 
+    /// How a plain tree assigns a run context: suffixes or paths. Defaults to plut.toml.
+    #[arg(long, value_enum)]
+    contexts: Option<ContextsLevel>,
+
     /// Runtime semantics: roblox, lute, luneblox or bare. May be repeated.
     #[arg(long, value_enum, value_name = "TARGET")]
     target: Vec<TargetLevel>,
@@ -140,6 +144,21 @@ impl From<ModelLevel> for plut_core::Model {
             ModelLevel::Auto => Self::Auto,
             ModelLevel::Rojo => Self::Rojo,
             ModelLevel::Plain => Self::Plain,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ContextsLevel {
+    Suffixes,
+    Paths,
+}
+
+impl From<ContextsLevel> for plut_core::Contexts {
+    fn from(level: ContextsLevel) -> Self {
+        match level {
+            ContextsLevel::Suffixes => Self::Suffixes,
+            ContextsLevel::Paths => Self::Paths,
         }
     }
 }
@@ -300,6 +319,9 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
         let mut config = Config::load(cli.config.as_deref(), root)?;
         if let Some(model) = cli.model {
             config.project.model = model.into();
+        }
+        if let Some(contexts) = cli.contexts {
+            config.project.contexts = contexts.into();
         }
         let project = Project::load(root, &config, cli.sourcemap.as_deref(), !cli.no_generate)?;
 

@@ -16,7 +16,7 @@ use crate::{FileCtx, RuleMeta};
 pub(super) fn initial_state(semantics: &Semantics) -> State {
     let mut state = State::default();
     for path in &semantics.source_vars {
-        state.assign(
+        state.seed(
             &Binding::new(path.as_str()),
             TaintValue::tainted(SOURCE_TAGS),
         );
@@ -55,7 +55,7 @@ pub(super) fn analyze(
         };
         let mut state = state.clone();
         for name in sources {
-            state.assign(
+            state.seed(
                 &Binding::new(name.as_str()),
                 TaintValue::tainted(SOURCE_TAGS),
             );

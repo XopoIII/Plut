@@ -66,6 +66,16 @@ pub struct State {
     player: Option<Binding>,
     /// Interprocedural return summaries, keyed by the callee name.
     summaries: BTreeMap<String, TaintValue>,
+    /// True when every path to this point passed an ownership condition.
+    ///
+    /// This is the path-level companion to [`Sanitizer::Owner`]. The sanitizer is
+    /// attached to the object that was checked; the gate says the check happened on
+    /// this path at all, which is what a callee needs when the caller only passes a
+    /// selection key. It is a must-fact: a join intersects it.
+    owner_gate: bool,
+    /// `item = container[key]`: the key that selected the object. A join keeps only
+    /// the entries both paths agree on, so the relation is a must-fact.
+    selected_key: BTreeMap<Binding, Binding>,
 }
 
 impl State {
@@ -87,6 +97,28 @@ impl State {
     #[must_use]
     pub fn player(&self) -> Option<&Binding> {
         self.player.as_ref()
+    }
+
+    /// Whether every path to this point passed an ownership condition.
+    #[must_use]
+    pub const fn owner_gate(&self) -> bool {
+        self.owner_gate
+    }
+
+    /// Record that this path passed an ownership condition.
+    pub fn set_owner_gate(&mut self) {
+        self.owner_gate = true;
+    }
+
+    /// Record that `object` was selected by `key`, as in `local item = items[id]`.
+    pub fn set_selected_key(&mut self, object: &Binding, key: &Binding) {
+        self.selected_key.insert(object.clone(), key.clone());
+    }
+
+    /// The key that selected `object`, if the relation is known.
+    #[must_use]
+    pub fn selected_key(&self, object: &Binding) -> Option<&Binding> {
+        self.selected_key.get(object)
     }
 
     /// Install the interprocedural return summaries for this function.
@@ -141,17 +173,32 @@ impl State {
     /// Assign a value to a binding. A new assignment invalidates every check that
     /// was made about the old value.
     pub fn assign(&mut self, binding: &Binding, value: TaintValue) {
+        self.assign_value(binding, value, true);
+    }
+
+    /// Set a simulated source such as `process.args` without tainting its parent
+    /// `process`: the namespace itself is not the untrusted value.
+    pub fn seed(&mut self, binding: &Binding, value: TaintValue) {
+        self.assign_value(binding, value, false);
+    }
+
+    fn assign_value(&mut self, binding: &Binding, value: TaintValue, propagate_parent: bool) {
         if value.is_tainted() || !value.tags.is_empty() {
             self.values.insert(binding.clone(), value);
         } else {
             self.values.remove(binding);
         }
         self.sanitizers.remove(binding);
+        // Reassigning either side invalidates a selection relation: the key may now
+        // denote another object, and the object may now be another value.
+        self.selected_key
+            .retain(|object, key| object != binding && key != binding);
 
         // A tainted field makes the container tainted for a sink that receives the
         // container. This is deliberately coarse: without alias analysis, the parent
         // is the only sound summary we can keep.
-        if value.is_tainted()
+        if propagate_parent
+            && value.is_tainted()
             && let Some(parent) = binding.parent()
         {
             // A property write says the container is tainted, not that the client chose
@@ -182,12 +229,37 @@ impl State {
         }
     }
 
+    /// Copy the checks of `source` from another state onto `target` in this one. Used
+    /// when a call seeds a callee parameter from a caller argument.
+    pub fn copy_sanitizers_from(
+        &mut self,
+        source_state: &Self,
+        source: &Binding,
+        target: &Binding,
+    ) {
+        if let Some(set) = source_state.sanitizers.get(source).copied() {
+            self.sanitizers.insert(target.clone(), set);
+        }
+    }
+
     /// Mark a binding as checked by a sanitizer.
     pub fn sanitize(&mut self, binding: &Binding, sanitizer: Sanitizer) {
         self.sanitizers
             .entry(binding.clone())
             .or_default()
             .insert(sanitizer);
+    }
+
+    /// Apply one sanitizer fact. An `Owner` fact also opens the path gate and marks the
+    /// key that selected the object, so a later lookup by the same key is protected.
+    pub fn apply_fact(&mut self, binding: &Binding, sanitizer: Sanitizer) {
+        if sanitizer == Sanitizer::Owner {
+            self.set_owner_gate();
+            if let Some(key) = self.selected_key.get(binding).cloned() {
+                self.sanitize(&key, Sanitizer::OwnerKey);
+            }
+        }
+        self.sanitize(binding, sanitizer);
     }
 
     /// Whether the binding passed the check on every path that reaches this point.
@@ -223,6 +295,8 @@ impl State {
     pub fn clear(&mut self, binding: &Binding) {
         self.values.remove(binding);
         self.sanitizers.remove(binding);
+        self.selected_key
+            .retain(|object, key| object != binding && key != binding);
     }
 
     /// Join another state into this one. Returns whether anything changed.
@@ -271,135 +345,16 @@ impl State {
         if self.summaries.is_empty() {
             self.summaries.clone_from(&other.summaries);
         }
+        self.owner_gate &= other.owner_gate;
+        self.selected_key
+            .retain(|object, key| other.selected_key.get(object) == Some(key));
 
         *self != before
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Binding, State};
-    use crate::lattice::TaintValue;
-    use crate::sanitizer::Sanitizer;
-    use crate::tags::Tags;
-
-    #[test]
-    fn a_new_assignment_kills_the_old_taint() {
-        let binding = Binding::from("amount");
-        let mut state = State::default();
-
-        state.assign(&binding, TaintValue::tainted(Tags::NUMBER));
-        assert!(state.get(&binding).is_tainted());
-
-        state.assign(&binding, TaintValue::CLEAN);
-        assert!(!state.get(&binding).is_tainted());
-    }
-
-    #[test]
-    fn a_new_assignment_kills_the_old_sanitizer() {
-        let binding = Binding::from("amount");
-        let mut state = State::default();
-
-        state.sanitize(&binding, Sanitizer::Finite);
-        assert!(state.is_sanitized(&binding, Sanitizer::Finite));
-
-        state.assign(&binding, TaintValue::tainted(Tags::NUMBER));
-        assert!(!state.is_sanitized(&binding, Sanitizer::Finite));
-    }
-
-    #[test]
-    fn join_unions_taint_and_intersects_sanitizers() {
-        let binding = Binding::from("amount");
-        let mut left = State::default();
-        left.assign(&binding, TaintValue::tainted(Tags::NUMBER));
-        left.sanitize(&binding, Sanitizer::NotNan);
-
-        let mut right = State::default();
-        right.sanitize(&binding, Sanitizer::NotNan);
-        right.sanitize(&binding, Sanitizer::Finite);
-
-        left.join(&right);
-        assert!(left.get(&binding).is_tainted());
-        assert!(left.is_sanitized(&binding, Sanitizer::NotNan));
-        assert!(!left.is_sanitized(&binding, Sanitizer::Finite));
-    }
-
-    #[test]
-    fn a_tainted_field_taints_its_container() {
-        let profile = Binding::from("profile");
-        let coins = profile.field("Coins");
-        let mut state = State::default();
-
-        state.assign(&coins, TaintValue::tainted(Tags::NUMBER));
-        assert!(state.get(&profile).is_tainted());
-        assert!(state.get(&profile).tags.contains(Tags::TABLE));
-    }
-
-    #[test]
-    fn a_selected_field_write_does_not_select_the_container() {
-        let part = Binding::from("part");
-        let cframe = part.field("CFrame");
-        let mut state = State::default();
-
-        state.assign(
-            &cframe,
-            TaintValue::tainted(Tags::INSTANCE | Tags::CLIENT_SELECTED),
-        );
-        assert!(state.get(&part).is_tainted());
-        assert!(!state.get(&part).tags.contains(Tags::CLIENT_SELECTED));
-    }
-
-    #[test]
-    fn the_player_path_is_recognized_and_survives_a_join() {
-        let mut state = State::default();
-        state.set_player(Binding::from("player"));
-        assert!(state.is_player_path(&Binding::from("player")));
-        assert!(state.is_player_path(&Binding::from("player.Backpack")));
-        assert!(!state.is_player_path(&Binding::from("player2")));
-
-        state.join(&State::default());
-        assert!(state.is_player_path(&Binding::from("player.Backpack")));
-
-        let mut other = State::default();
-        other.set_player(Binding::from("player"));
-        state.join(&other);
-        assert!(state.is_player_path(&Binding::from("player.Backpack")));
-    }
-
-    #[test]
-    fn self_owned_is_inherited_by_a_field_path() {
-        let mut state = State::default();
-        state.assign(
-            &Binding::from("plot"),
-            TaintValue::tagged(Tags::INSTANCE | Tags::SELF),
-        );
-
-        assert!(state.self_owned(&Binding::from("plot")));
-        assert!(state.self_owned(&Binding::from("plot.Items")));
-        assert!(!state.self_owned(&Binding::from("other.Items")));
-    }
-}
+mod tests;
 
 #[cfg(test)]
-mod ownership_tests {
-    use super::{Binding, State};
-    use crate::lattice::TaintValue;
-    use crate::tags::Tags;
-
-    #[test]
-    fn a_joined_self_and_server_binding_is_not_definitely_owned() {
-        let binding = Binding::from("container");
-        let mut then_state = State::default();
-        then_state.assign(&binding, TaintValue::tagged(Tags::INSTANCE | Tags::SELF));
-        let else_state = State::default();
-        then_state.join(&else_state);
-
-        assert!(!then_state.self_owned(&binding));
-        assert!(
-            !then_state
-                .get(&binding)
-                .tags
-                .contains(Tags::SELF_OWNED_MUST)
-        );
-    }
-}
+mod ownership_tests;

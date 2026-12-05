@@ -38,7 +38,7 @@ for dir in "$dest"/*/; do
     [ -d "$dir" ] || continue
     name=$(basename "$dir")
     case "$name" in
-        report.md) continue ;;
+        report.md|standalone) continue ;;
     esac
     if [ -n "$filter" ]; then
         case "$name" in
@@ -47,13 +47,13 @@ for dir in "$dest"/*/; do
         esac
     fi
 
-    json=$("$bin" --format json "$dir" 2>/dev/null || true)
+    json=$("$bin" --format json "$dir" --target roblox --contexts paths 2>/dev/null || true)
     if [ -z "$json" ]; then
         echo "| $name | - | - | - | - | - | failed | - |" >> "$out"
         continue
     fi
 
-    counts=$("$bin" --print-context "$dir" 2>/dev/null \
+    counts=$("$bin" --print-context "$dir" --contexts paths 2>/dev/null \
         | awk '{ n[$1]++ } END { printf "%d %d %d %d", n["server"], n["client"], n["shared"], n["unknown"] }')
 
     set -- $counts

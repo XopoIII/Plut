@@ -10,6 +10,7 @@ are present. It is the tool for answering "why is this finding missing?".
 ```sh
 plut trace .
 plut trace ../BlinkBlox
+plut trace --stats .
 ```
 
 Example output:
@@ -37,6 +38,20 @@ mask only treats type, nil, length and literal-bound checks as sanitizers.
 - **arguments**: the taint level and tags of every argument that is tainted or has a
   sanitizer, plus the sanitizer names.
 
+## Coverage summary
+
+`--stats` prints one summary instead of the per-handler trace:
+
+```text
+trust boundary: 42 handlers, 40 with a client argument, 17 with a tainted argument, 9 reaching a modeled sink
+coverage: 9/42 (21.4%)
+```
+
+The first number is the denominator: every server handler found in the project. A handler
+"reaches a modeled sink" when a tainted argument reaches a call the engine treats as
+authoritative. The ratio is the trust-boundary coverage metric; it is a floor, not a
+claim that the other handlers are safe.
+
 ## Standalone runtimes
 
 For a `luneblox` or `lute` target, `trace` first prints the runtime's source and sink
@@ -44,13 +59,13 @@ tables:
 
 ```text
 semantics luneblox
-  sources: process.args, process.env, stdio.stdin, stdio.stdin.read
-  source calls: fs.readFile, fs.readDir, fs.metadata, net.request, serde.decode, stdio.read
-  serve callbacks: net.serve
+  sources: process.args, process.env
+  source calls: fs.readFile, fs.readDir, fs.metadata, net.request, serde.decode, serde.decompress, stdio.readLine, stdio.readToEnd
+  serve callbacks: net.serve, net.http.serve
   command sinks: process.exec, process.create
-  path sinks: fs.readFile, fs.writeFile, fs.removeFile, fs.removeDir, fs.move, fs.copy, fs.readDir, fs.metadata
-  url sinks: net.request
-  log sinks: print, stdio.write
+  path sinks: fs.readFile, fs.writeFile, fs.writeDir, fs.removeFile, fs.removeDir, fs.move, fs.copy, fs.readDir, fs.metadata, fs.isFile, fs.isDir
+  url sinks: net.request, net.socket, net.http.request, net.ws.connect, net.tcp.connect
+  log sinks: print, stdio.write, stdio.ewrite
 ```
 
 That block is the exact table the rules use. If a call is not listed, no standalone rule

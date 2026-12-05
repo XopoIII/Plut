@@ -48,7 +48,8 @@ other value leaves the default in place.
 
 From the command line, `--tests GB101,GB201` runs only those built-in rules and
 `--skips GB204` disables a rule for this run. `--model auto|rojo|plain` overrides the
-project model; `--target roblox` (repeatable) overrides the runtime targets. `--list-rules`
+project model; `--target roblox` (repeatable) overrides the runtime targets;
+`--contexts suffixes|paths` overrides the plain-tree context rule. `--list-rules`
 prints every built-in ID with its severity, confidence, default, targets and CWE;
 `--explain GB201` prints one rule's details and documentation URL.
 
@@ -88,9 +89,12 @@ The run context comes from the instance tree first and the filename suffix secon
 suffix wins when both exist, because `ReplicatedStorage/Foo.client.luau` is a client script
 in a shared container. `plut place` and `plut studio` read the context from the place.
 
-In plain mode only an explicit `.server.luau` or `.client.luau` suffix sets the context.
-`src/server` and `src/client` directory names are not guessed: a LuneBlox or Lute project is
-not a Roblox project just because a folder is called `server`.
+In plain mode the default `contexts = "suffixes"` uses only an explicit `.server.luau` or
+`.client.luau` suffix; `src/server` and `src/client` directory names are not guessed,
+because a LuneBlox or Lute project is not a Roblox project just because a folder is called
+`server`. Set `contexts = "paths"` for a Roblox tree that has no Rojo project file; it also
+reads `ServerScriptService`, `src/server`, `src/client` and `src/shared`. `--contexts paths`
+overrides the file for one run.
 
 ## Targets
 

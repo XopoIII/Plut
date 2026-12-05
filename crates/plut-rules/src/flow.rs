@@ -58,7 +58,6 @@ struct Pass<'a> {
     data: &'a [Option<cross::FileData>],
     project: &'a Project,
     fields: &'a BTreeMap<String, usize>,
-    ownership: Option<&'a [String]>,
     body_ownership: Option<&'a [String]>,
     summaries: Option<&'a BTreeMap<String, TaintValue>>,
 }
@@ -95,7 +94,6 @@ pub(crate) fn run(
         data: &data,
         project,
         fields: &fields,
-        ownership,
         body_ownership: body_ownership.as_deref(),
         summaries: None,
     };
@@ -216,7 +214,7 @@ fn run_pass(
 
                         // A check in the caller still protects the callee parameter.
                         if let Some(binding) = condition::binding_of(argument) {
-                            next.copy_sanitizers(&binding, &parameter);
+                            next.copy_sanitizers_from(state, &binding, &parameter);
                         }
 
                         seeded = true;
@@ -236,7 +234,6 @@ fn run_pass(
                     &work.body,
                     function,
                     pass.body_ownership,
-                    pass.ownership,
                     &call,
                 );
                 let changed = if let Some(existing) = seeds.get_mut(&key) {
@@ -323,12 +320,11 @@ fn is_guarded(
     body: &FunctionBody,
     function: &cross::Function,
     body_ownership: Option<&[String]>,
-    ownership: Option<&[String]>,
     call: &FunctionCall,
 ) -> bool {
     let callee_body = body_ownership
         .is_some_and(|sanitizers| crate::guard::has_ownership_check(&function.body, sanitizers));
-    let caller = ownership.is_some_and(|sanitizers| {
+    let caller = body_ownership.is_some_and(|sanitizers| {
         let span = call.start_position().map_or(usize::MAX, Position::bytes);
         crate::guard::has_ownership_check_before(body, span, sanitizers)
     });

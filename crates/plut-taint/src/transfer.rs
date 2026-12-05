@@ -7,14 +7,19 @@
 //! `Maybe`, so a helper cannot silently hide a client value.
 
 use plut_syntax::full_moon::ast::{
-    BinOp, Call, CompoundOp, Expression, Field, FunctionArgs, Index, LastStmt, Stmt, Suffix,
-    TableConstructor, UnOp, Var,
+    Call, Expression, Field, FunctionArgs, Index, LastStmt, Stmt, Suffix, TableConstructor, Var,
 };
 
 use crate::condition;
-use crate::lattice::{Taint, TaintValue};
+use crate::lattice::TaintValue;
 use crate::state::{Binding, State};
 use crate::tags::Tags;
+
+mod lookup;
+mod ops;
+
+use lookup::lookup_key;
+use ops::{add_tag, binary, compound, join_with, maybe_payload, path_eq, retag, unary, with_tag};
 
 /// Apply one regular statement.
 pub fn statement(statement: &Stmt, state: &mut State) {
@@ -86,23 +91,17 @@ fn assign_expression(target: &Binding, source_expr: Option<&Expression>, state: 
     let value = source_expr.map_or(TaintValue::CLEAN, |item| expression(item, state));
     state.assign(target, value);
 
+    // Remember which key selected the object, so an ownership check on the object can
+    // protect a callee that only receives the key.
+    if let Some(key) = source_expr.and_then(lookup_key) {
+        state.set_selected_key(target, &key);
+        if state.is_sanitized(&key, crate::sanitizer::Sanitizer::OwnerKey) {
+            state.sanitize(target, crate::sanitizer::Sanitizer::Owner);
+        }
+    }
+
     if let Some(source) = source_expr.and_then(condition::binding_of) {
         state.copy_sanitizers(&source, target);
-    }
-}
-
-fn compound(left: TaintValue, right: TaintValue, operator: &CompoundOp) -> TaintValue {
-    let joined = join_payload(left, right);
-    match operator {
-        CompoundOp::TwoDotsEqual(_) => retag(joined, Tags::STRING),
-        CompoundOp::PlusEqual(_)
-        | CompoundOp::MinusEqual(_)
-        | CompoundOp::StarEqual(_)
-        | CompoundOp::SlashEqual(_)
-        | CompoundOp::CaretEqual(_)
-        | CompoundOp::DoubleSlashEqual(_)
-        | CompoundOp::PercentEqual(_) => retag(joined, Tags::NUMBER),
-        _ => joined,
     }
 }
 
@@ -242,41 +241,6 @@ pub fn index(receiver: TaintValue, key: TaintValue) -> TaintValue {
         TaintValue::tainted(Tags::INSTANCE)
     } else {
         TaintValue::CLEAN
-    }
-}
-
-fn add_tag(value: TaintValue, tag: Tags) -> TaintValue {
-    TaintValue {
-        level: value.level,
-        tags: value.tags.union(tag),
-    }
-}
-
-fn binary(left: TaintValue, operator: &BinOp, right: TaintValue) -> TaintValue {
-    match operator {
-        BinOp::TwoDots(_) => retag(join_payload(left, right), Tags::STRING),
-        BinOp::TwoEqual(_)
-        | BinOp::TildeEqual(_)
-        | BinOp::LessThan(_)
-        | BinOp::LessThanEqual(_)
-        | BinOp::GreaterThan(_)
-        | BinOp::GreaterThanEqual(_) => TaintValue::CLEAN,
-        BinOp::Plus(_)
-        | BinOp::Minus(_)
-        | BinOp::Star(_)
-        | BinOp::Slash(_)
-        | BinOp::DoubleSlash(_)
-        | BinOp::Percent(_)
-        | BinOp::Caret(_) => retag(join_payload(left, right), Tags::NUMBER),
-        _ => join_payload(left, right),
-    }
-}
-
-fn unary(operator: &UnOp, value: TaintValue) -> TaintValue {
-    match operator {
-        UnOp::Hash(_) | UnOp::Minus(_) => retag(value, Tags::NUMBER),
-        UnOp::Not(_) => TaintValue::CLEAN,
-        _ => value,
     }
 }
 
@@ -445,51 +409,6 @@ pub fn arguments_value(arguments: &FunctionArgs, state: &State) -> TaintValue {
         value = value.join(expression(argument, state));
     }
     value
-}
-
-fn join_payload(left: TaintValue, right: TaintValue) -> TaintValue {
-    TaintValue {
-        level: left.level.join(right.level),
-        tags: left.tags.join(right.tags),
-    }
-}
-
-fn join_with(left: TaintValue, right: TaintValue) -> TaintValue {
-    join_payload(left, right)
-}
-
-fn with_tag(value: TaintValue, tag: Tags) -> TaintValue {
-    if !value.is_tainted() {
-        return TaintValue::CLEAN;
-    }
-    TaintValue {
-        level: value.level,
-        tags: value.tags.union(tag),
-    }
-}
-
-fn path_eq(path: &[String], expected: &[&str]) -> bool {
-    path.iter().map(String::as_str).eq(expected.iter().copied())
-}
-
-fn retag(value: TaintValue, tag: Tags) -> TaintValue {
-    if !value.is_tainted() {
-        return TaintValue::CLEAN;
-    }
-    TaintValue {
-        level: value.level,
-        tags: tag,
-    }
-}
-
-fn maybe_payload(value: TaintValue) -> TaintValue {
-    if !value.is_tainted() {
-        return TaintValue::CLEAN;
-    }
-    TaintValue {
-        level: Taint::Maybe,
-        tags: value.tags,
-    }
 }
 
 #[cfg(test)]

@@ -31,7 +31,7 @@ while IFS="$tab" read -r slug repo commit kind expected note; do
         continue
     }
 
-    json=$(PLUT_ALL_RULES=1 "$bin" "$dir" --format json 2>/dev/null || true)
+    json=$(PLUT_ALL_RULES=1 "$bin" "$dir" --target roblox --contexts paths --format json 2>/dev/null || true)
     if [ -z "$json" ]; then
         printf '%-22s failed\n' "$slug"
         echo "| $slug | $kind | $expected | - | - | scan failed |" >> "$out"

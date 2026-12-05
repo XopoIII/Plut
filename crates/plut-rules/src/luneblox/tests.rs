@@ -94,6 +94,31 @@ fn a_served_request_is_a_source() {
 }
 
 #[test]
+fn stdio_reads_are_sources() {
+    assert_eq!(check(&Lnb002, "fs.readFile(stdio.readLine())\n"), 1);
+    assert_eq!(check(&Lnb002, "fs.readFile(stdio.readToEnd())\n"), 1);
+}
+
+#[test]
+fn the_remaining_fs_paths_are_sinks() {
+    assert_eq!(check(&Lnb002, "fs.writeDir(process.args[1])\n"), 1);
+    assert_eq!(check(&Lnb002, "fs.isFile(process.args[1])\n"), 1);
+    assert_eq!(check(&Lnb002, "fs.isDir(process.args[1])\n"), 1);
+}
+
+#[test]
+fn websocket_and_http_urls_are_ssrf_sinks() {
+    assert_eq!(check(&Lnb003, "net.socket(process.args[1])\n"), 1);
+    assert_eq!(check(&Lnb003, "net.ws.connect(process.args[1])\n"), 1);
+    assert_eq!(check(&Lnb003, "net.http.request(process.args[1])\n"), 1);
+}
+
+#[test]
+fn ewrite_is_a_log_sink() {
+    assert_eq!(check(&Lnb005, "stdio.ewrite(\"secret\")\n"), 1);
+}
+
+#[test]
 fn secret_logging() {
     assert_eq!(check(&Lnb005, "print(\"secret token\", token)\n"), 1);
     assert_eq!(check(&Lnb005, "print(\"hello\")\n"), 0);

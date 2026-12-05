@@ -120,7 +120,8 @@ impl Project {
         let discovered = index::walk(root, config)?;
         let mut files = Vec::with_capacity(discovered.len());
 
-        let allow_path_guessing = model != ModelSource::Plain;
+        let allow_path_guessing = model != ModelSource::Plain
+            || config.project.contexts == crate::config::Contexts::Paths;
         for file in discovered {
             let key = normalize(&file.relative);
             let (instance_path, class_name) = by_file.get(&key).cloned().unwrap_or_default();
@@ -158,10 +159,12 @@ impl Project {
             ));
         }
         if model == ModelSource::Plain {
-            notes.push(
-                "plain model: run context comes from filename suffixes only (for example .server.luau)"
-                    .to_owned(),
-            );
+            let source = if config.project.contexts == crate::config::Contexts::Paths {
+                "filename suffixes and path components"
+            } else {
+                "filename suffixes only (for example .server.luau)"
+            };
+            notes.push(format!("plain model: run context comes from {source}"));
         }
 
         let (generated, files): (Vec<_>, Vec<_>) = files

@@ -24,7 +24,7 @@ impl Edge {
     /// Apply the edge facts to an outgoing state.
     pub fn apply(&self, state: &mut State) {
         for fact in &self.facts {
-            state.sanitize(&fact.binding, fact.sanitizer);
+            state.apply_fact(&fact.binding, fact.sanitizer);
         }
     }
 }
@@ -97,6 +97,43 @@ mod tests {
         let mut state = State::default();
         graph.edges(0)[0].apply(&mut state);
         assert!(state.is_sanitized(&binding, Sanitizer::NotNan));
+    }
+
+    #[test]
+    fn an_owner_fact_sets_the_path_gate() {
+        let binding = Binding::from("item");
+        let mut graph = FlowGraph::new(2);
+        graph.add_edge(0, 1, vec![FlowGraph::fact(&binding, Sanitizer::Owner)]);
+
+        let mut state = State::default();
+        graph.edges(0)[0].apply(&mut state);
+        assert!(state.is_sanitized(&binding, Sanitizer::Owner));
+        assert!(state.owner_gate());
+    }
+
+    #[test]
+    fn another_fact_does_not_set_the_path_gate() {
+        let binding = Binding::from("amount");
+        let mut graph = FlowGraph::new(2);
+        graph.add_edge(0, 1, vec![FlowGraph::fact(&binding, Sanitizer::Finite)]);
+
+        let mut state = State::default();
+        graph.edges(0)[0].apply(&mut state);
+        assert!(!state.owner_gate());
+    }
+
+    #[test]
+    fn an_owner_fact_marks_the_selection_key() {
+        let object = Binding::from("item");
+        let key = Binding::from("id");
+        let mut state = State::default();
+        state.set_selected_key(&object, &key);
+
+        let mut graph = FlowGraph::new(2);
+        graph.add_edge(0, 1, vec![FlowGraph::fact(&object, Sanitizer::Owner)]);
+        graph.edges(0)[0].apply(&mut state);
+
+        assert!(state.is_sanitized(&key, Sanitizer::OwnerKey));
     }
 
     #[test]

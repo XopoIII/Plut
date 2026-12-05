@@ -10,10 +10,12 @@ use std::path::PathBuf;
 use clap::Args as ClapArgs;
 use plut_core::{Config, FileKind, Project, RunContext};
 use plut_syntax::ParsedFile;
-use plut_syntax::full_moon::ast::{Call, Expression, FunctionArgs, FunctionCall, Stmt, Suffix};
+use plut_syntax::full_moon::ast::{Call, Expression, FunctionArgs, FunctionCall, Suffix};
 use plut_syntax::full_moon::tokenizer::Position;
+use plut_syntax::full_moon::visitors::{Visit, Visitor};
 use plut_taint::{
-    Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths, handlers, transfer,
+    Binding, Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths, handlers,
+    transfer,
 };
 
 /// Arguments for `plut trace`.
@@ -22,6 +24,19 @@ pub struct Args {
     /// Files or directories to trace. Defaults to the current directory.
     #[arg(value_name = "PATH")]
     pub paths: Vec<PathBuf>,
+
+    /// Print a trust-boundary coverage summary instead of the handler trace.
+    #[arg(long)]
+    pub stats: bool,
+}
+
+/// Aggregate counts for `--stats`.
+#[derive(Debug, Default)]
+struct Stats {
+    handlers: usize,
+    with_client_argument: usize,
+    with_tainted_argument: usize,
+    reaching_sink: usize,
 }
 
 /// Print the taint engine's view of every handler in the project.
@@ -31,6 +46,7 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
     } else {
         args.paths.clone()
     };
+    let mut stats = Stats::default();
 
     for path in paths {
         let root =
@@ -43,9 +59,12 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
             &[],
         );
 
-        for target in targets {
-            if let Some(semantics) = plut_rules::semantics_for_config(target, &config.semantics) {
-                print_semantics(&semantics);
+        if !args.stats {
+            for target in targets {
+                if let Some(semantics) = plut_rules::semantics_for_config(target, &config.semantics)
+                {
+                    print_semantics(&semantics);
+                }
             }
         }
 
@@ -63,62 +82,154 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
                 continue;
             };
 
-            let found = handlers(&parsed.ast);
-            let targets = handler_paths(&parsed.ast);
-            if found.is_empty() && targets.is_empty() {
-                continue;
-            }
-
-            println!(
-                "{} [{}]",
-                file.relative.display(),
-                file.run_context.as_str()
-            );
-
-            for target in targets {
-                println!("  handler target {target} (resolved by the project scan, not by trace)");
-            }
-
-            for handler in found {
-                let params: Vec<String> = handler
-                    .body
-                    .parameters()
-                    .iter()
-                    .filter_map(|parameter| match parameter {
-                        plut_syntax::full_moon::ast::Parameter::Name(token) => {
-                            Some(token.token().to_string())
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                let (line, column) = line_col(&parsed, handler.body.block());
-
-                println!(
-                    "  handler at {line}:{column} params: {}",
-                    if params.is_empty() {
-                        "-".to_owned()
-                    } else {
-                        params.join(", ")
-                    }
-                );
-
-                let cfg = Cfg::build(handler.body.block());
-                let states = cfg.analyze(handler.initial_state());
-
-                for (id, state) in states.iter().enumerate() {
-                    let Some(state) = state else {
-                        continue;
-                    };
-                    let Node::Stmt(Stmt::FunctionCall(call)) = cfg.node(id) else {
-                        continue;
-                    };
-                    print_call(&parsed, call, state);
-                }
-            }
+            trace_handlers(&parsed, file, args.stats, &mut stats);
         }
     }
 
+    if args.stats {
+        print_stats(&stats);
+    }
+
     Ok(())
+}
+
+fn trace_handlers(
+    parsed: &ParsedFile,
+    file: &plut_core::SourceFile,
+    stats_only: bool,
+    stats: &mut Stats,
+) {
+    let found = handlers(&parsed.ast);
+    let targets = handler_paths(&parsed.ast);
+    if found.is_empty() && targets.is_empty() {
+        return;
+    }
+
+    if !stats_only {
+        println!(
+            "{} [{}]",
+            file.relative.display(),
+            file.run_context.as_str()
+        );
+
+        for target in targets {
+            println!("  handler target {target} (resolved by the project scan, not by trace)");
+        }
+    }
+
+    for handler in found {
+        stats.handlers += 1;
+        if !handler.params.is_empty() {
+            stats.with_client_argument += 1;
+        }
+
+        let params: Vec<String> = handler
+            .body
+            .parameters()
+            .iter()
+            .filter_map(|parameter| match parameter {
+                plut_syntax::full_moon::ast::Parameter::Name(token) => {
+                    Some(token.token().to_string())
+                }
+                _ => None,
+            })
+            .collect();
+        let (line, column) = line_col(parsed, handler.body.block());
+
+        if !stats_only {
+            println!(
+                "  handler at {line}:{column} params: {}",
+                if params.is_empty() {
+                    "-".to_owned()
+                } else {
+                    params.join(", ")
+                }
+            );
+        }
+
+        let cfg = Cfg::build(handler.body.block());
+        let states = cfg.analyze(handler.initial_state());
+        let mut tainted = false;
+        let mut sink = false;
+
+        for (id, state) in states.iter().enumerate() {
+            let Some(state) = state else {
+                continue;
+            };
+            for call in calls_in_node(cfg.node(id)) {
+                if !stats_only {
+                    print_call(parsed, &call, state);
+                }
+                if call_has_tainted_argument(&call, state) {
+                    tainted = true;
+                }
+                if call_reaches_sink(&call, state) {
+                    sink = true;
+                }
+            }
+        }
+
+        stats.with_tainted_argument += usize::from(tainted);
+        stats.reaching_sink += usize::from(sink);
+    }
+}
+
+fn print_stats(stats: &Stats) {
+    let percentage = if stats.handlers == 0 {
+        0.0
+    } else {
+        100.0 * stats.reaching_sink as f64 / stats.handlers as f64
+    };
+    println!(
+        "trust boundary: {} handlers, {} with a client argument, {} with a tainted argument, {} reaching a modeled sink",
+        stats.handlers,
+        stats.with_client_argument,
+        stats.with_tainted_argument,
+        stats.reaching_sink
+    );
+    println!(
+        "coverage: {}/{} ({percentage:.1}%)",
+        stats.reaching_sink, stats.handlers
+    );
+}
+
+fn call_has_tainted_argument(call: &FunctionCall, state: &State) -> bool {
+    arguments(call)
+        .iter()
+        .any(|argument| transfer::expression(argument, state).is_tainted())
+}
+
+fn call_reaches_sink(call: &FunctionCall, state: &State) -> bool {
+    is_sink(last_method(call).as_deref(), &condition::call_path(call))
+        && (call_has_tainted_argument(call, state) || receiver_tainted(call, state))
+}
+
+fn receiver_tainted(call: &FunctionCall, state: &State) -> bool {
+    condition::call_path(call)
+        .first()
+        .is_some_and(|root| state.get(&Binding::new(root.clone())).is_tainted())
+}
+
+struct CallCollect {
+    calls: Vec<FunctionCall>,
+}
+
+impl Visitor for CallCollect {
+    fn visit_function_call(&mut self, call: &FunctionCall) {
+        self.calls.push(call.clone());
+    }
+}
+
+/// Every call in one CFG node, including calls nested in assignments and conditions.
+fn calls_in_node(node: &Node<'_>) -> Vec<FunctionCall> {
+    let mut collect = CallCollect { calls: Vec::new() };
+    match node {
+        Node::Stmt(statement) => statement.visit(&mut collect),
+        Node::Condition(expression) => expression.visit(&mut collect),
+        Node::Last(statement) => statement.visit(&mut collect),
+        _ => {}
+    }
+    collect.calls
 }
 
 fn print_semantics(semantics: &plut_rules::SemanticsSummary) {
@@ -278,6 +389,8 @@ fn sanitizer_names(set: SanitizerSet) -> Vec<&'static str> {
         Sanitizer::IsA,
         Sanitizer::IsDescendantOf,
         Sanitizer::Distance,
+        Sanitizer::Owner,
+        Sanitizer::OwnerKey,
     ];
 
     ALL.iter()
@@ -295,6 +408,7 @@ fn sanitizer_names(set: SanitizerSet) -> Vec<&'static str> {
             Sanitizer::IsDescendantOf => "IsDescendantOf",
             Sanitizer::Distance => "Distance",
             Sanitizer::Owner => "Owner",
+            Sanitizer::OwnerKey => "OwnerKey",
         })
         .collect()
 }
