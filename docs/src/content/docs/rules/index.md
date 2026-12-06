@@ -29,7 +29,7 @@ analysis failure: it is always on and is not part of the catalog printed by
 | [GB115](/Plut/rules/gb115/) | client-owned-character-state | warning | medium | roblox | - | off |
 | [GB116](/Plut/rules/gb116/) | unbounded-blink-field-reaches-sink | warning | medium | roblox | - | off |
 | [GB117](/Plut/rules/gb117/) | vehicle-remote-without-ownership | warning | high | roblox | 862 | off |
-| [GB118](/Plut/rules/gb118/) | client-selected-instance-destroyed | warning | high | roblox | 639 | off |
+| [GB118](/Plut/rules/gb118/) | client-selected-instance-destroyed | warning | high | roblox | 639 | on |
 | [GB201](/Plut/rules/gb201/) | loadstring-computed-string | error | high | any | 94 | on |
 | [GB202](/Plut/rules/gb202/) | require-computed-id | warning | medium | any | 94 | on |
 | [GB203](/Plut/rules/gb203/) | obfuscated-loadstring | error | high | any | 94 | off |

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `GB118` is on by default. It passed its 31-project corpus and produced no findings on
+  the full precision corpus with every rule enabled.
+
 ## v2.13.3 - 2026-12-06
 
 ### Fixed

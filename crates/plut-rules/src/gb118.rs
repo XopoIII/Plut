@@ -6,9 +6,10 @@
 //! check, a client can delete another player's item or an arbitrary map object.
 //!
 //! This is the provenance half of `GB109`: the lookup result carries
-//! `Tags::CLIENT_SELECTED`, and this rule consumes it at a destructive call. It is opt-in
-//! until it is measured on a real corpus, and it deliberately does not treat a selected
-//! object's properties as client-controlled.
+//! `Tags::CLIENT_SELECTED`, and this rule consumes it at a destructive call. It is on by
+//! default after passing its 31-project corpus and staying silent on the precision
+//! corpus, and it deliberately does not treat a selected object's properties as
+//! client-controlled.
 
 use std::collections::BTreeMap;
 
@@ -32,7 +33,7 @@ static META: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a server instance selected by a client key is destroyed or unparented without an ownership check",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Ownership markers that turn a destructive call into a legitimate one.
