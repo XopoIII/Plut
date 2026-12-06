@@ -47,7 +47,9 @@ A rule that is not listed uses its default. `on` forces a rule on, `off` disable
 other value leaves the default in place.
 
 From the command line, `--tests GB101,GB201` runs only those built-in rules and
-`--skips GB204` disables a rule for this run. `--model auto|rojo|plain` overrides the
+`--skips GB204` disables a rule for this run. Rule IDs are case-insensitive, and an ID the
+built-in catalog does not own is a usage error (exit `3`): a typo must not silently turn
+the whole scan off. `--model auto|rojo|plain` overrides the
 project model; `--target roblox` (repeatable) overrides the runtime targets;
 `--contexts suffixes|paths` overrides the plain-tree context rule. `--list-rules`
 prints every built-in ID with its severity, confidence, default, targets and CWE;
