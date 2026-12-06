@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The scheduled parse-parity job installs Rokit tools with `--no-trust-check`, so the
+  runner can install `luau-lsp` non-interactively.
+
 ## v2.11.1 - 2026-12-06
 
 Release hardening and parser parity.

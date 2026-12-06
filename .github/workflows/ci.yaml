@@ -192,7 +192,7 @@ jobs:
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
 
       - name: Install tools
-        run: rokit install
+        run: rokit install --no-trust-check
 
       - name: Fetch corpora
         run: |
