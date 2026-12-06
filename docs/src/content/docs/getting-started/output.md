@@ -67,6 +67,9 @@ A baseline is a frozen set of findings. Running with it hides those findings and
 `baselined` in the summary. New findings still fail the run. Use it to adopt Plut on a
 project that already has a backlog, then remove entries as they are fixed.
 
+The default `plut-baseline.json` may be absent. A path passed with `--baseline` must exist:
+a missing explicit baseline is a usage error (exit `3`), not a silent no-op.
+
 ## Severity and exit
 
 `--deny` selects the level that fails the run: `info`, `warning` (default) or `error`.

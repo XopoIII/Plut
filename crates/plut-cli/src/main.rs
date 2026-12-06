@@ -16,6 +16,7 @@ mod studio;
 mod suppress;
 mod switches;
 mod trace;
+mod validate;
 mod virtual_project;
 
 use rules_cli::{rule_infos, rules_info};
@@ -261,6 +262,11 @@ fn main() -> ExitCode {
 
     if let Some(id) = switches::unknown_selection(&cli.tests, &cli.skips) {
         eprintln!("plut: unknown rule ID '{id}' (see --list-rules)");
+        return ExitCode::from(3);
+    }
+
+    if let Some(path) = validate::missing_baseline(cli.baseline.as_deref(), cli.write_baseline) {
+        eprintln!("plut: baseline file '{}' does not exist", path.display());
         return ExitCode::from(3);
     }
 
