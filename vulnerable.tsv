@@ -18,3 +18,5 @@ GB111	Zalamancer/farm	44320f54c12d8de3e3dd419d51596f58413d3f4a	.	ServerScriptSer
 GB111	StringRblx/Swing-Alpha-	39a366ce6547f06f9a31f19b96d8d8b3dba9f956	.	FistCombatServer.lua	client BasePart is destroyed after only an IsA check
 GB111	elomala/Fighting-game	6dbeb8f6e373a506fb7170053a9e81d3d61bdb24	.	game/ServerScriptService/Classes/Medic.server.lua	client projectile is destroyed without an ownership check
 GB114	icodewithmaplesyrup/Throw	c6875c14f3661496f0aa5f1b7fcd50097e4c278a	.	WeatherChangeSystem.lua	client weather string is broadcast without a length bound
+GB103	joaozitoito/1_million_brainrot	35eb8c8b5a929d63bce6b9163393e0acd0680c45	.	src/server/Marketplace.luau	client product id reaches PromptProductPurchase through a module
+GB906	Hingdragon417/ecocrashed-game	6bda1725daa3505a5eddca100645f1ac00839c94	.	src/server/Services/PlayerService.luau	client onboarding step is written into the saved profile

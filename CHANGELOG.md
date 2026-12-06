@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Two confirmed public positives in the vulnerable corpus: `GB103` in
+  `joaozitoito/1_million_brainrot` (a client product id reaches `PromptProductPurchase`
+  through a module) and `GB906` in `Hingdragon417/ecocrashed-game` (a client onboarding
+  step is written into the saved profile). The vulnerable corpus is now 11 of 11.
+
 ### Fixed
 
 - The scheduled parse-parity job installs Rokit tools with `--no-trust-check`, so the
