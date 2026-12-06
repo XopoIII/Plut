@@ -1,0 +1,96 @@
+name: Tester report
+description: A false positive, a missed exploit, a crash or an install problem.
+title: "[tester] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. The most useful report is a minimal repro: a few lines of Luau,
+        the rule ID and the JSON output. If the tool was quiet on your project, say so too:
+        that is useful data.
+
+  - type: input
+    id: version
+    attributes:
+      label: Plut version
+      description: The output of `plut --version`.
+      placeholder: plut 2.13.3
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Report kind
+      options:
+        - False positive (a finding I think is wrong)
+        - False negative (an exploit it missed)
+        - Crash or internal error
+        - Install or platform problem
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: rule
+    attributes:
+      label: Rule ID
+      description: From the finding, for example GB101. Leave empty for a crash or an install problem.
+      placeholder: GB101
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal repro
+      description: The smallest file or project that shows the problem. For a false negative, include the path from the client value to the sink.
+      render: lua
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: The command you ran, and `plut --format json` for a finding. Paste the output unchanged.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: For a false positive, why the code is safe. For a false negative, how a client can abuse it.
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15 arm64, Ubuntu 24.04
+    validations:
+      required: true
+
+  - type: input
+    id: install
+    attributes:
+      label: How you installed it
+      placeholder: rokit, cargo install, GitHub release binary, built from source
+    validations:
+      required: true
+
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project kind
+      options:
+        - Rojo project
+        - Plain Luau tree
+        - Place file (.rbxl/.rbxlx/.rbxm/.rbxmx)
+        - Roblox Studio session
+        - LuneBlox
+        - Lute
+        - Not project specific
+    validations:
+      required: true

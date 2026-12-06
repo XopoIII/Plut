@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://xopoiii.github.io/Plut/
+    about: Install, configuration, output formats and every rule.

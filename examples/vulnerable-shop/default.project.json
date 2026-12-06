@@ -1,0 +1,29 @@
+{
+  "name": "plut-vulnerable-shop",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Remotes": {
+        "$className": "Folder",
+        "BuyItem": {
+          "$className": "RemoteEvent"
+        },
+        "BuyItemSafe": {
+          "$className": "RemoteEvent"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Shop": {
+        "$path": "src/ServerScriptService/Shop.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "ShopClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/ShopClient.client.luau"
+        }
+      }
+    }
+  }
+}
