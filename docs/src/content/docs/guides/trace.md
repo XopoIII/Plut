@@ -48,9 +48,15 @@ coverage: 9/42 (21.4%)
 ```
 
 The first number is the denominator: every server handler found in the project. A handler
-"reaches a modeled sink" when a tainted argument reaches a call the engine treats as
-authoritative. The ratio is the trust-boundary coverage metric; it is a floor, not a
-claim that the other handlers are safe.
+"reaches a modeled sink" when a tainted argument or receiver reaches a call the engine
+treats as authoritative. The count is intraprocedural: a handler that forwards to a
+router (`Asked.route(player, value)`) is counted as not reaching a sink even when the
+router later does, so the ratio is a floor, not a ceiling.
+
+The private projects measured at v2.11.1 show the limit: `fish` 0/6, `cn` 0/40,
+`drift` 0/13, `defir` 0/3, `quarium` 0/0. Their handlers dispatch through service
+modules, which the trace does not follow. The "with a tainted argument" count is the
+useful part of the summary until the metric follows the call graph.
 
 ## Standalone runtimes
 
