@@ -52,13 +52,21 @@ The first number is the denominator: every server handler found in the project. 
 treats as authoritative. The count follows the project call graph: a handler that
 forwards to a module is counted when the module reaches a modeled sink.
 
-The private projects still measure 0 because their sinks are custom service calls
-(`Asked.route`, `Services.*`, `Net.*.Fire`) rather than the fixed list the coverage
-summary knows. The "with a tainted argument" count is the useful part of the summary
-until custom sinks are configurable.
+The built-in sink list is small. Extend it in `plut.toml` for a project's own service
+methods:
 
-The projects measured at v2.11.1 show the split: `fish` 0/12, `cn` 0/61, `drift` 0/32,
-`defir` 0/5, `quarium` 0/0; handlers with a tainted argument are 2, 19, 4, 2 and 0.
+```toml
+[trace]
+sinks = ["Asked.route", "Services.handle"]
+```
+
+An entry matches the full call path, the method name, or the path alone. The command
+reads the project's `plut.toml`, or the file passed with `--config`; `plut trace --stats
+--config path/to/plut.toml .`.
+
+The private projects measured at v2.12.0 show the effect: `fish` 0/12 with the built-in
+list and 1/12 after adding `Asked.route`; `cn` 0/61, `drift` 0/32, `defir` 0/5,
+`quarium` 0/0. Handler counts with a tainted argument are 2, 19, 4, 2 and 0.
 
 ## Standalone runtimes
 

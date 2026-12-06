@@ -20,12 +20,36 @@ fn a_handler_that_reaches_a_module_sink_is_covered() {
          return Handlers",
     );
 
-    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources);
+    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources, &[]);
 
     assert_eq!(coverage.handlers, 1);
     assert_eq!(coverage.client_argument, 1);
     assert_eq!(coverage.tainted_argument, 1);
     assert_eq!(coverage.reaching_sink, 1);
+}
+
+#[test]
+fn a_configured_sink_counts_as_reached() {
+    let fixture = fixture(
+        "local Asked = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tAsked.route(player, amount)\n\
+         end)",
+        "local Asked = {}\n\
+         function Asked.route(player, amount)\n\
+         \tAsked.write(amount)\n\
+         end\n\
+         function Asked.write(amount)\n\
+         end\n\
+         return Asked",
+    );
+
+    let plain = trust_boundary_coverage(&fixture.project, &fixture.sources, &[]);
+    assert_eq!(plain.reaching_sink, 0);
+
+    let extra = vec!["Asked.write".to_owned()];
+    let configured = trust_boundary_coverage(&fixture.project, &fixture.sources, &extra);
+    assert_eq!(configured.reaching_sink, 1);
 }
 
 #[test]
@@ -42,7 +66,7 @@ fn a_handler_with_a_clean_module_call_is_not_covered() {
          return Handlers",
     );
 
-    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources);
+    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources, &[]);
 
     assert_eq!(coverage.handlers, 1);
     assert_eq!(coverage.tainted_argument, 0);

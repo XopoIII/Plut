@@ -61,7 +61,7 @@ use plut_core::{Finding, Namespace, RunContext, Severity, SourceFile, Span};
 use plut_syntax::ParsedFile;
 
 pub use plut_core::TargetMask;
-pub use sink::is_modeled_sink;
+pub use sink::{is_modeled_sink, is_modeled_sink_with};
 
 pub use flow::Coverage;
 
@@ -70,8 +70,9 @@ pub use flow::Coverage;
 pub fn trust_boundary_coverage(
     project: &plut_core::Project,
     sources: &[(plut_core::SourceFile, plut_syntax::LexedFile)],
+    extra_sinks: &[String],
 ) -> Coverage {
-    flow::coverage(project, sources)
+    flow::coverage(project, sources, extra_sinks)
 }
 
 /// A read-only view of a standalone runtime's source and sink tables, for `plut trace`.

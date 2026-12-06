@@ -110,6 +110,18 @@ targets = ["luneblox"]
 standalone projects; `bare` keeps only runtime-agnostic Luau rules. A rule whose targets
 do not intersect the run is skipped.
 
+## Trace sinks
+
+`plut trace --stats` uses a fixed list of authoritative calls. Add project-specific ones:
+
+```toml
+[trace]
+sinks = ["Asked.route", "Services.handle"]
+```
+
+An entry matches the full call path (`Asked.route`), the method name (`route`) or the
+path alone (`Asked`), case-insensitively. The built-in sinks are unchanged.
+
 ## Semantics overrides
 
 The standalone source and sink tables can be extended per runtime. Entries are **added**

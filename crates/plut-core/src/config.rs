@@ -25,6 +25,17 @@ pub struct Config {
     pub rule: RuleOptions,
     /// Additional sources, sinks and sanitizers for the standalone runtimes.
     pub semantics: SemanticsConfig,
+    /// Project-specific authoritative calls for `plut trace --stats`.
+    pub trace: TraceConfig,
+}
+
+/// `[trace]` options for the coverage summary.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct TraceConfig {
+    /// Extra calls that count as authoritative sinks. An entry matches the call path
+    /// (`Asked.route`) or the method name (`route`).
+    pub sinks: Vec<String>,
 }
 
 /// `[semantics.luneblox]` and `[semantics.lute]` overrides.
@@ -402,6 +413,13 @@ mod tests {
         let config: Config =
             toml::from_str("[project]\ncontexts = \"paths\"\n").expect("contexts config");
         assert_eq!(config.project.contexts, super::Contexts::Paths);
+    }
+
+    #[test]
+    fn trace_sinks_are_read() {
+        let config: Config =
+            toml::from_str("[trace]\nsinks = [\"Asked.route\"]\n").expect("trace config");
+        assert_eq!(config.trace.sinks, ["Asked.route".to_owned()]);
     }
 
     #[test]

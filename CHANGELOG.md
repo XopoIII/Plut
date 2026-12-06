@@ -1,17 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `[trace] sinks` adds project-specific authoritative calls to the coverage summary;
+  `plut trace --config FILE` reads an explicit configuration, and
+  `plut_rules::is_modeled_sink_with` exposes the same match.
+
 ## v2.12.0 - 2026-12-06
 
 ### Added
 
-- `plut_rules::trust_boundary_coverage`, `Coverage` and `is_modeled_sink`: the cross-module
-  coverage engine used by `plut trace --stats`.
+- `plut_rules::trust_boundary_coverage`, `Coverage` and `is_modeled_sink`: the
+  cross-module coverage engine used by `plut trace --stats`.
 - Four recent game projects in the precision corpus (54 total) and the
   `pajarock/Apocalypse-Tycoon` `GB101` positive in the vulnerable corpus (12 of 12).
 - Two confirmed public positives in the vulnerable corpus: `GB103` in
   `joaozitoito/1_million_brainrot` (a client product id reaches `PromptProductPurchase`
   through a module) and `GB906` in `Hingdragon417/ecocrashed-game` (a client onboarding
-  step is written into the saved profile). The vulnerable corpus is now 11 of 11.
+  step is written into the saved profile). The vulnerable corpus is now 12 of 12.
 
 ### Changed
 

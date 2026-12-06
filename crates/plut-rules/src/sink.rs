@@ -9,14 +9,24 @@ use plut_taint::condition;
 /// Whether a call is an authoritative sink.
 #[must_use]
 pub fn is_modeled_sink(call: &FunctionCall) -> bool {
+    is_modeled_sink_with(call, &[])
+}
+
+/// Whether a call is an authoritative sink, including the configured names.
+///
+/// A configured entry matches the full call path (`Asked.route`), the method (`route`)
+/// or the path alone (`Asked`), case-insensitively.
+#[must_use]
+pub fn is_modeled_sink_with(call: &FunctionCall, extra: &[String]) -> bool {
     let method = call.suffixes().find_map(|suffix| match suffix {
         Suffix::Call(Call::MethodCall(method)) => Some(method.name().token().to_string()),
         _ => None,
     });
     let method = method.unwrap_or_default();
-    let path = condition::call_path(call).join(".").to_ascii_lowercase();
+    let path = condition::call_path(call);
+    let path_text = path.join(".").to_ascii_lowercase();
 
-    matches!(
+    let fixed = matches!(
         method.as_str(),
         "SetAsync"
             | "UpdateAsync"
@@ -40,5 +50,22 @@ pub fn is_modeled_sink(call: &FunctionCall) -> bool {
             | "SetNetworkOwner"
     ) || method.starts_with("Teleport")
         || method.starts_with("Prompt")
-        || path.contains("datastore")
+        || path_text.contains("datastore");
+
+    if fixed {
+        return true;
+    }
+
+    let method = method.to_ascii_lowercase();
+    let full = if path_text.is_empty() {
+        method.clone()
+    } else if method.is_empty() {
+        path_text.clone()
+    } else {
+        format!("{path_text}.{method}")
+    };
+    extra.iter().any(|name| {
+        let name = name.to_ascii_lowercase();
+        !name.is_empty() && (name == full || name == path_text || name == method)
+    })
 }

@@ -11,7 +11,7 @@ use plut_syntax::LexedFile;
 use plut_syntax::full_moon::ast::FunctionCall;
 use plut_taint::{Binding, Node, State, condition, transfer};
 
-use crate::sink::is_modeled_sink;
+use crate::sink::is_modeled_sink_with;
 
 use super::{call_arguments, calls_in_node, run_with_meta};
 
@@ -29,7 +29,11 @@ pub struct Coverage {
 }
 
 /// Run the project flow and count handler coverage.
-pub(crate) fn coverage(project: &Project, sources: &[(SourceFile, LexedFile)]) -> Coverage {
+pub(crate) fn coverage(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    extra_sinks: &[String],
+) -> Coverage {
     let mut tainted: BTreeSet<usize> = BTreeSet::new();
     let mut reaching: BTreeSet<usize> = BTreeSet::new();
 
@@ -40,7 +44,7 @@ pub(crate) fn coverage(project: &Project, sources: &[(SourceFile, LexedFile)]) -
             if node_has_tainted_argument(node, state) {
                 tainted.extend(origins.iter().copied());
             }
-            if node_reaches_sink(node, state) {
+            if node_reaches_sink(node, state, extra_sinks) {
                 reaching.extend(origins.iter().copied());
             }
             Vec::new()
@@ -66,9 +70,9 @@ fn node_has_tainted_argument(node: &Node<'_>, state: &State) -> bool {
         .any(|call| call_has_tainted_argument(call, state))
 }
 
-fn node_reaches_sink(node: &Node<'_>, state: &State) -> bool {
+fn node_reaches_sink(node: &Node<'_>, state: &State, extra: &[String]) -> bool {
     calls_in_node(node).iter().any(|call| {
-        is_modeled_sink(call)
+        is_modeled_sink_with(call, extra)
             && (call_has_tainted_argument(call, state) || receiver_tainted(call, state))
     })
 }

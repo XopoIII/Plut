@@ -27,6 +27,10 @@ pub struct Args {
     /// Print a trust-boundary coverage summary instead of the handler trace.
     #[arg(long)]
     pub stats: bool,
+
+    /// Use this configuration file instead of `plut.toml`.
+    #[arg(long, value_name = "FILE")]
+    pub config: Option<PathBuf>,
 }
 
 /// Print the taint engine's view of every handler in the project.
@@ -40,7 +44,7 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
     for path in paths {
         let root =
             std::fs::canonicalize(&path).map_err(|_| plut_core::Error::NotFound(path.clone()))?;
-        let config = Config::load(None, &root)?;
+        let config = Config::load(args.config.as_deref(), &root)?;
         let project = Project::load(&root, &config, None, true)?;
         let targets = crate::rules_cli::resolve_targets(
             &config,
@@ -50,7 +54,11 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
 
         if args.stats {
             let sources = load_sources(&project)?;
-            print_coverage(&plut_rules::trust_boundary_coverage(&project, &sources));
+            print_coverage(&plut_rules::trust_boundary_coverage(
+                &project,
+                &sources,
+                &config.trace.sinks,
+            ));
             continue;
         }
 
@@ -74,7 +82,7 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
                 continue;
             };
 
-            trace_handlers(&parsed, file);
+            trace_handlers(&parsed, file, &config.trace.sinks);
         }
     }
 
@@ -119,7 +127,7 @@ fn print_coverage(coverage: &plut_rules::Coverage) {
     );
 }
 
-fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile) {
+fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile, extra_sinks: &[String]) {
     let found = handlers(&parsed.ast);
     let targets = handler_paths(&parsed.ast);
     if found.is_empty() && targets.is_empty() {
@@ -167,7 +175,7 @@ fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile) {
                 continue;
             };
             for call in calls_in_node(cfg.node(id)) {
-                print_call(parsed, &call, state);
+                print_call(parsed, &call, state, extra_sinks);
             }
         }
     }
@@ -212,7 +220,7 @@ fn print_semantics(semantics: &plut_rules::SemanticsSummary) {
     line("log sinks", &semantics.log_sinks);
 }
 
-fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State) {
+fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State, extra_sinks: &[String]) {
     let path = condition::call_path(call);
     let method = last_method(call);
     let label = if path.is_empty() {
@@ -226,7 +234,7 @@ fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State) {
     };
 
     let (line, column) = line_col(parsed, call);
-    let sink = if plut_rules::is_modeled_sink(call) {
+    let sink = if plut_rules::is_modeled_sink_with(call, extra_sinks) {
         " [sink]"
     } else {
         ""
