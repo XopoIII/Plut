@@ -53,6 +53,20 @@ fn a_configured_sink_counts_as_reached() {
 }
 
 #[test]
+fn a_dot_call_sink_is_counted() {
+    let fixture = fixture(
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tWire.Fire(amount)\n\
+         end)",
+        "return {}",
+    );
+
+    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources, &[]);
+    assert_eq!(coverage.tainted_argument, 1);
+    assert_eq!(coverage.reaching_sink, 1);
+}
+
+#[test]
 fn a_handler_with_a_clean_module_call_is_not_covered() {
     let fixture = fixture(
         "local Handlers = require(script.Parent.Handlers)\n\

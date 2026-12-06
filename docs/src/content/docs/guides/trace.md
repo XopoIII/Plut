@@ -64,9 +64,10 @@ An entry matches the full call path, the method name, or the path alone. The com
 reads the project's `plut.toml`, or the file passed with `--config`; `plut trace --stats
 --config path/to/plut.toml .`.
 
-The private projects measured at v2.12.0 show the effect: `fish` 0/12 with the built-in
-list and 1/12 after adding `Asked.route`; `cn` 0/61, `drift` 0/32, `defir` 0/5,
-`quarium` 0/0. Handler counts with a tainted argument are 2, 19, 4, 2 and 0.
+The private projects measured at v2.13.1 show the effect: `fish` 0/12 with the built-in
+list and 1/12 after adding `Asked.route`; `cn` 4/61 (the `Wire.*.Fire` dot calls are
+recognized by their last path segment); `drift` 0/32, `defir` 0/5, `quarium` 0/0.
+Handler counts with a tainted argument are 2, 19, 4, 2 and 0.
 
 ## Standalone runtimes
 

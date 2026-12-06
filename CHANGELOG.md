@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A dot-call sink such as `Wire.Collected.Fire` is recognized by its last path segment;
+  `cn` coverage moves from 0/61 to 4/61.
+
 ## v2.13.0 - 2026-12-06
 
 ### Added

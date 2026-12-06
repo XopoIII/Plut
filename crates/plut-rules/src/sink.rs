@@ -18,12 +18,15 @@ pub fn is_modeled_sink(call: &FunctionCall) -> bool {
 /// or the path alone (`Asked`), case-insensitively.
 #[must_use]
 pub fn is_modeled_sink_with(call: &FunctionCall, extra: &[String]) -> bool {
-    let method = call.suffixes().find_map(|suffix| match suffix {
-        Suffix::Call(Call::MethodCall(method)) => Some(method.name().token().to_string()),
-        _ => None,
-    });
-    let method = method.unwrap_or_default();
     let path = condition::call_path(call);
+    let method = call
+        .suffixes()
+        .find_map(|suffix| match suffix {
+            Suffix::Call(Call::MethodCall(method)) => Some(method.name().token().to_string()),
+            _ => None,
+        })
+        .or_else(|| path.last().cloned())
+        .unwrap_or_default();
     let path_text = path.join(".").to_ascii_lowercase();
 
     let fixed = matches!(
