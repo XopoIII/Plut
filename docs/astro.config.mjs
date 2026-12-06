@@ -125,6 +125,7 @@ const sidebar = [
 			'guides/custom-rules',
 			'guides/fixes',
 			'guides/stability',
+			'guides/limitations',
 			'changelog',
 		],
 	},
