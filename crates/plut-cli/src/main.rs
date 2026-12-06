@@ -10,6 +10,7 @@ mod mcp;
 mod metrics;
 mod place;
 mod project_cli;
+mod roots;
 mod rules_cli;
 mod studio;
 mod suppress;
@@ -258,6 +259,11 @@ fn main() -> ExitCode {
         return rules_info(&cli);
     }
 
+    if let Some(id) = switches::unknown_selection(&cli.tests, &cli.skips) {
+        eprintln!("plut: unknown rule ID '{id}' (see --list-rules)");
+        return ExitCode::from(3);
+    }
+
     match &cli.command {
         Some(Command::Mcp) => return mcp::serve(),
         Some(Command::Lsp) => return lsp::serve(),
@@ -328,7 +334,7 @@ fn usage_exit(error: clap::Error) -> ExitCode {
 #[allow(clippy::too_many_lines)]
 fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     let started = Instant::now();
-    let roots = roots(cli)?;
+    let roots = roots::resolve(&cli.paths)?;
     let mut findings = Vec::new();
     let mut files = 0;
     let mut suppressed_total = 0;
@@ -481,17 +487,4 @@ fn emit(
             print!("{}", plut_report::badge::render(findings));
         }
     }
-}
-
-fn roots(cli: &Cli) -> Result<Vec<PathBuf>, plut_core::Error> {
-    let paths = if cli.paths.is_empty() {
-        vec![PathBuf::from(".")]
-    } else {
-        cli.paths.clone()
-    };
-
-    paths
-        .into_iter()
-        .map(|path| std::fs::canonicalize(&path).map_err(|_| plut_core::Error::NotFound(path)))
-        .collect()
 }
