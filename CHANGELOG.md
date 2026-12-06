@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.13.3 - 2026-12-06
+
+### Fixed
+
+- A suppression comment reads only rule IDs: prose beside an ID no longer breaks it
+  (`-- plut-ignore-file GB401: reviewed` used to match nothing), a reason may follow
+  the IDs after `--`, and prose without an ID suppresses nothing instead of every rule.
+
 ## v2.13.2 - 2026-12-06
 
 ### Fixed
