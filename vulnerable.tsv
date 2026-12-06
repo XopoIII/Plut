@@ -20,3 +20,4 @@ GB111	elomala/Fighting-game	6dbeb8f6e373a506fb7170053a9e81d3d61bdb24	.	game/Serv
 GB114	icodewithmaplesyrup/Throw	c6875c14f3661496f0aa5f1b7fcd50097e4c278a	.	WeatherChangeSystem.lua	client weather string is broadcast without a length bound
 GB103	joaozitoito/1_million_brainrot	35eb8c8b5a929d63bce6b9163393e0acd0680c45	.	src/server/Marketplace.luau	client product id reaches PromptProductPurchase through a module
 GB906	Hingdragon417/ecocrashed-game	6bda1725daa3505a5eddca100645f1ac00839c94	.	src/server/Services/PlayerService.luau	client onboarding step is written into the saved profile
+GB101	pajarock/Apocalypse-Tycoon	5dd712d76d23ff68b845c39cabb81a22efee86b1	.	src/ServerScriptService/DebugManager.lua	client wave value reaches a stat write

@@ -1,0 +1,86 @@
+//! Cross-module trust-boundary coverage for `plut trace --stats`.
+//!
+//! The walk reuses the rule flow engine: the same handler seeds, the same callees, and
+//! the same taint state. It counts a handler as reaching a sink when a tainted argument
+//! or receiver reaches a modeled sink anywhere on a reachable path.
+
+use std::collections::BTreeSet;
+
+use plut_core::{Project, SourceFile};
+use plut_syntax::LexedFile;
+use plut_syntax::full_moon::ast::FunctionCall;
+use plut_taint::{Binding, Node, State, condition, transfer};
+
+use crate::sink::is_modeled_sink;
+
+use super::{call_arguments, calls_in_node, run_with_meta};
+
+/// One coverage summary for a project.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Coverage {
+    /// Every seeded server handler.
+    pub handlers: usize,
+    /// Handlers with at least one client-controlled parameter after the player.
+    pub client_argument: usize,
+    /// Handlers whose reachable code passes a tainted value to a call.
+    pub tainted_argument: usize,
+    /// Handlers whose reachable code passes a tainted value to an authoritative sink.
+    pub reaching_sink: usize,
+}
+
+/// Run the project flow and count handler coverage.
+pub(crate) fn coverage(project: &Project, sources: &[(SourceFile, LexedFile)]) -> Coverage {
+    let mut tainted: BTreeSet<usize> = BTreeSet::new();
+    let mut reaching: BTreeSet<usize> = BTreeSet::new();
+
+    let (_findings, origins) = run_with_meta(
+        project,
+        sources,
+        |_ctx, node, state, _guarded, origins| {
+            if node_has_tainted_argument(node, state) {
+                tainted.extend(origins.iter().copied());
+            }
+            if node_reaches_sink(node, state) {
+                reaching.extend(origins.iter().copied());
+            }
+            Vec::new()
+        },
+        None,
+        true,
+    );
+
+    Coverage {
+        handlers: origins.len(),
+        client_argument: origins
+            .iter()
+            .filter(|origin| origin.client_argument)
+            .count(),
+        tainted_argument: tainted.len(),
+        reaching_sink: reaching.len(),
+    }
+}
+
+fn node_has_tainted_argument(node: &Node<'_>, state: &State) -> bool {
+    calls_in_node(node)
+        .iter()
+        .any(|call| call_has_tainted_argument(call, state))
+}
+
+fn node_reaches_sink(node: &Node<'_>, state: &State) -> bool {
+    calls_in_node(node).iter().any(|call| {
+        is_modeled_sink(call)
+            && (call_has_tainted_argument(call, state) || receiver_tainted(call, state))
+    })
+}
+
+fn call_has_tainted_argument(call: &FunctionCall, state: &State) -> bool {
+    call_arguments(call)
+        .iter()
+        .any(|argument| transfer::expression(argument, state).is_tainted())
+}
+
+fn receiver_tainted(call: &FunctionCall, state: &State) -> bool {
+    condition::call_path(call)
+        .first()
+        .is_some_and(|root| state.get(&Binding::new(root.clone())).is_tainted())
+}

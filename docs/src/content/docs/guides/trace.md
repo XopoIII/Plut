@@ -49,14 +49,16 @@ coverage: 9/42 (21.4%)
 
 The first number is the denominator: every server handler found in the project. A handler
 "reaches a modeled sink" when a tainted argument or receiver reaches a call the engine
-treats as authoritative. The count is intraprocedural: a handler that forwards to a
-router (`Asked.route(player, value)`) is counted as not reaching a sink even when the
-router later does, so the ratio is a floor, not a ceiling.
+treats as authoritative. The count follows the project call graph: a handler that
+forwards to a module is counted when the module reaches a modeled sink.
 
-The private projects measured at v2.11.1 show the limit: `fish` 0/6, `cn` 0/40,
-`drift` 0/13, `defir` 0/3, `quarium` 0/0. Their handlers dispatch through service
-modules, which the trace does not follow. The "with a tainted argument" count is the
-useful part of the summary until the metric follows the call graph.
+The private projects still measure 0 because their sinks are custom service calls
+(`Asked.route`, `Services.*`, `Net.*.Fire`) rather than the fixed list the coverage
+summary knows. The "with a tainted argument" count is the useful part of the summary
+until custom sinks are configurable.
+
+The projects measured at v2.11.1 show the split: `fish` 0/12, `cn` 0/61, `drift` 0/32,
+`defir` 0/5, `quarium` 0/0; handlers with a tainted argument are 2, 19, 4, 2 and 0.
 
 ## Standalone runtimes
 

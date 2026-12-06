@@ -14,8 +14,7 @@ use plut_syntax::full_moon::ast::{Call, Expression, FunctionArgs, FunctionCall, 
 use plut_syntax::full_moon::tokenizer::Position;
 use plut_syntax::full_moon::visitors::{Visit, Visitor};
 use plut_taint::{
-    Binding, Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths, handlers,
-    transfer,
+    Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths, handlers, transfer,
 };
 
 /// Arguments for `plut trace`.
@@ -30,15 +29,6 @@ pub struct Args {
     pub stats: bool,
 }
 
-/// Aggregate counts for `--stats`.
-#[derive(Debug, Default)]
-struct Stats {
-    handlers: usize,
-    with_client_argument: usize,
-    with_tainted_argument: usize,
-    reaching_sink: usize,
-}
-
 /// Print the taint engine's view of every handler in the project.
 pub fn run(args: &Args) -> Result<(), plut_core::Error> {
     let paths = if args.paths.is_empty() {
@@ -46,7 +36,6 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
     } else {
         args.paths.clone()
     };
-    let mut stats = Stats::default();
 
     for path in paths {
         let root =
@@ -59,12 +48,15 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
             &[],
         );
 
-        if !args.stats {
-            for target in targets {
-                if let Some(semantics) = plut_rules::semantics_for_config(target, &config.semantics)
-                {
-                    print_semantics(&semantics);
-                }
+        if args.stats {
+            let sources = load_sources(&project)?;
+            print_coverage(&plut_rules::trust_boundary_coverage(&project, &sources));
+            continue;
+        }
+
+        for target in targets {
+            if let Some(semantics) = plut_rules::semantics_for_config(target, &config.semantics) {
+                print_semantics(&semantics);
             }
         }
 
@@ -82,47 +74,69 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
                 continue;
             };
 
-            trace_handlers(&parsed, file, args.stats, &mut stats);
+            trace_handlers(&parsed, file);
         }
-    }
-
-    if args.stats {
-        print_stats(&stats);
     }
 
     Ok(())
 }
 
-fn trace_handlers(
-    parsed: &ParsedFile,
-    file: &plut_core::SourceFile,
-    stats_only: bool,
-    stats: &mut Stats,
-) {
+fn load_sources(
+    project: &Project,
+) -> Result<Vec<(plut_core::SourceFile, plut_syntax::LexedFile)>, plut_core::Error> {
+    let mut sources = Vec::new();
+    for file in &project.files {
+        if file.kind != FileKind::Luau {
+            continue;
+        }
+        let source = fs::read_to_string(&file.path).map_err(|source| plut_core::Error::Read {
+            path: file.path.clone(),
+            source,
+        })?;
+        if let Ok(parsed) = ParsedFile::parse(&source) {
+            sources.push((file.clone(), parsed.lexed()));
+        }
+    }
+    Ok(sources)
+}
+
+fn print_coverage(coverage: &plut_rules::Coverage) {
+    let percentage = if coverage.handlers == 0 {
+        0.0
+    } else {
+        100.0 * coverage.reaching_sink as f64 / coverage.handlers as f64
+    };
+    println!(
+        "trust boundary: {} handlers, {} with a client argument, {} with a tainted argument, {} reaching a modeled sink",
+        coverage.handlers,
+        coverage.client_argument,
+        coverage.tainted_argument,
+        coverage.reaching_sink
+    );
+    println!(
+        "coverage: {}/{} ({percentage:.1}%)",
+        coverage.reaching_sink, coverage.handlers
+    );
+}
+
+fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile) {
     let found = handlers(&parsed.ast);
     let targets = handler_paths(&parsed.ast);
     if found.is_empty() && targets.is_empty() {
         return;
     }
 
-    if !stats_only {
-        println!(
-            "{} [{}]",
-            file.relative.display(),
-            file.run_context.as_str()
-        );
+    println!(
+        "{} [{}]",
+        file.relative.display(),
+        file.run_context.as_str()
+    );
 
-        for target in targets {
-            println!("  handler target {target} (resolved by the project scan, not by trace)");
-        }
+    for target in targets {
+        println!("  handler target {target} (resolved by the project scan, not by trace)");
     }
 
     for handler in found {
-        stats.handlers += 1;
-        if !handler.params.is_empty() {
-            stats.with_client_argument += 1;
-        }
-
         let params: Vec<String> = handler
             .body
             .parameters()
@@ -136,78 +150,27 @@ fn trace_handlers(
             .collect();
         let (line, column) = line_col(parsed, handler.body.block());
 
-        if !stats_only {
-            println!(
-                "  handler at {line}:{column} params: {}",
-                if params.is_empty() {
-                    "-".to_owned()
-                } else {
-                    params.join(", ")
-                }
-            );
-        }
+        println!(
+            "  handler at {line}:{column} params: {}",
+            if params.is_empty() {
+                "-".to_owned()
+            } else {
+                params.join(", ")
+            }
+        );
 
         let cfg = Cfg::build(handler.body.block());
         let states = cfg.analyze(handler.initial_state());
-        let mut tainted = false;
-        let mut sink = false;
 
         for (id, state) in states.iter().enumerate() {
             let Some(state) = state else {
                 continue;
             };
             for call in calls_in_node(cfg.node(id)) {
-                if !stats_only {
-                    print_call(parsed, &call, state);
-                }
-                if call_has_tainted_argument(&call, state) {
-                    tainted = true;
-                }
-                if call_reaches_sink(&call, state) {
-                    sink = true;
-                }
+                print_call(parsed, &call, state);
             }
         }
-
-        stats.with_tainted_argument += usize::from(tainted);
-        stats.reaching_sink += usize::from(sink);
     }
-}
-
-fn print_stats(stats: &Stats) {
-    let percentage = if stats.handlers == 0 {
-        0.0
-    } else {
-        100.0 * stats.reaching_sink as f64 / stats.handlers as f64
-    };
-    println!(
-        "trust boundary: {} handlers, {} with a client argument, {} with a tainted argument, {} reaching a modeled sink",
-        stats.handlers,
-        stats.with_client_argument,
-        stats.with_tainted_argument,
-        stats.reaching_sink
-    );
-    println!(
-        "coverage: {}/{} ({percentage:.1}%)",
-        stats.reaching_sink, stats.handlers
-    );
-}
-
-fn call_has_tainted_argument(call: &FunctionCall, state: &State) -> bool {
-    arguments(call)
-        .iter()
-        .any(|argument| transfer::expression(argument, state).is_tainted())
-}
-
-fn call_reaches_sink(call: &FunctionCall, state: &State) -> bool {
-    is_sink(last_method(call).as_deref(), &condition::call_path(call))
-        && (call_has_tainted_argument(call, state) || receiver_tainted(call, state))
-}
-
-fn receiver_tainted(call: &FunctionCall, state: &State) -> bool {
-    condition::call_path(call)
-        .first()
-        .is_some_and(|root| state.get(&Binding::new(root.clone())).is_tainted())
 }
 
 struct CallCollect {
@@ -263,7 +226,7 @@ fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State) {
     };
 
     let (line, column) = line_col(parsed, call);
-    let sink = if is_sink(method.as_deref(), &path) {
+    let sink = if plut_rules::is_modeled_sink(call) {
         " [sink]"
     } else {
         ""
@@ -326,29 +289,6 @@ fn arguments(call: &FunctionCall) -> Vec<&Expression> {
     };
 
     arguments.iter().collect()
-}
-
-fn is_sink(method: Option<&str>, path: &[String]) -> bool {
-    let method = method.unwrap_or_default();
-    let path = path.join(".").to_ascii_lowercase();
-
-    matches!(
-        method,
-        "SetAsync"
-            | "UpdateAsync"
-            | "IncrementAsync"
-            | "RemoveAsync"
-            | "Destroy"
-            | "ClearAllChildren"
-            | "AddItem"
-            | "FilterStringAsync"
-            | "FireAllClients"
-            | "InvokeClient"
-            | "PublishAsync"
-            | "RequestAsync"
-            | "TakeDamage"
-    ) || method.starts_with("Teleport")
-        || path.contains("datastore")
 }
 
 fn is_yield(method: Option<&str>, path: &[String]) -> bool {

@@ -1,0 +1,50 @@
+//! Cross-module trust-boundary coverage.
+
+mod support;
+
+use plut_rules::trust_boundary_coverage;
+
+use support::fixture;
+
+#[test]
+fn a_handler_that_reaches_a_module_sink_is_covered() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tHandlers.set(player, amount)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.set(player, amount)\n\
+         \tDataStore:SetAsync(\"key\", amount)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources);
+
+    assert_eq!(coverage.handlers, 1);
+    assert_eq!(coverage.client_argument, 1);
+    assert_eq!(coverage.tainted_argument, 1);
+    assert_eq!(coverage.reaching_sink, 1);
+}
+
+#[test]
+fn a_handler_with_a_clean_module_call_is_not_covered() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(function(player)\n\
+         \tHandlers.set(player, 10)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.set(player, amount)\n\
+         \tDataStore:SetAsync(\"key\", amount)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources);
+
+    assert_eq!(coverage.handlers, 1);
+    assert_eq!(coverage.tainted_argument, 0);
+    assert_eq!(coverage.reaching_sink, 0);
+}

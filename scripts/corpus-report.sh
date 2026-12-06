@@ -90,9 +90,14 @@ for label, tiers in [("trust boundary (b/c)", {"b", "c"}), ("games (c)", {"c"})]
     selected = [row for row in rows if row[0] in tiers]
     counts = collections.Counter()
     for row in selected:
+        if len(row) < 4:
+            continue
         for part in row[3].split():
-            rule, count = part.split(":")
-            counts[rule] += int(count)
+            if part.count(":") != 1:
+                continue
+            rule, count = part.split(":", 1)
+            if count.isdigit():
+                counts[rule] += int(count)
     total = sum(counts.values())
     rules = " ".join(f"{rule}:{count}" for rule, count in sorted(counts.items()))
     print(f"{label}: {len(selected)} projects, {total} findings {rules}".rstrip())

@@ -4,10 +4,21 @@
 
 ### Added
 
+- `plut_rules::trust_boundary_coverage`, `Coverage` and `is_modeled_sink`: the cross-module
+  coverage engine used by `plut trace --stats`.
+- Four recent game projects in the precision corpus (54 total) and the
+  `pajarock/Apocalypse-Tycoon` `GB101` positive in the vulnerable corpus (12 of 12).
 - Two confirmed public positives in the vulnerable corpus: `GB103` in
   `joaozitoito/1_million_brainrot` (a client product id reaches `PromptProductPurchase`
   through a module) and `GB906` in `Hingdragon417/ecocrashed-game` (a client onboarding
   step is written into the saved profile). The vulnerable corpus is now 11 of 11.
+
+### Changed
+
+- `plut trace --stats` follows the project call graph through `require`, local functions
+  and dispatchers instead of counting only the handler body. The modeled sink list now
+  covers `Prompt*`, `Fire`, `FireClient`, `SetAttribute`, `Kick`, `MoveTo`, `PivotTo`
+  and `SetNetworkOwner`.
 
 ### Fixed
 

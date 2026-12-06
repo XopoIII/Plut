@@ -11,7 +11,7 @@
 //! value into it; a later call with a clean value does not clear it. That is deliberate:
 //! a sink that can receive client data must be checked, even if one caller is safe.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use plut_core::{Finding, Project, SourceFile};
 use plut_syntax::LexedFile;
@@ -27,8 +27,19 @@ use crate::FileCtx;
 use crate::gb103::resolve;
 use crate::gb113::cross;
 
-/// The sink callback shared by the per-node walk.
-type Sink = fn(&FileCtx<'_>, &Node<'_>, &State, bool) -> Vec<Finding>;
+mod coverage;
+mod seed;
+
+pub use coverage::Coverage;
+pub(crate) use coverage::coverage;
+use seed::{enqueue_closure, seed_handlers, start};
+
+/// The handler that seeded a reachable function. The index is stable for one run.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Origin {
+    /// The handler has at least one client-controlled parameter after the player.
+    pub client_argument: bool,
+}
 
 /// A function body reached during the walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -41,6 +52,7 @@ struct Key {
 struct Seed {
     state: State,
     guarded: bool,
+    origins: BTreeSet<usize>,
 }
 
 #[derive(Clone)]
@@ -50,6 +62,7 @@ struct Work {
     body: FunctionBody,
     state: State,
     guarded: bool,
+    origins: BTreeSet<usize>,
 }
 
 /// The immutable context shared by the two worklist passes.
@@ -67,13 +80,30 @@ struct Pass<'a> {
 // The worklist loop reads better as one function: every branch touches the same queues
 // and seed map, and splitting it would pass eight mutable locals through a helper.
 #[allow(clippy::too_many_lines)]
-pub(crate) fn run(
+pub(crate) fn run<F>(
     project: &Project,
     sources: &[(SourceFile, LexedFile)],
-    sink: Sink,
+    sink: F,
     ownership: Option<&[String]>,
     summaries: bool,
-) -> Vec<Finding> {
+) -> Vec<Finding>
+where
+    F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
+{
+    run_with_meta(project, sources, sink, ownership, summaries).0
+}
+
+/// Run the walk and also return the handlers that seeded it.
+pub(crate) fn run_with_meta<F>(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    mut sink: F,
+    ownership: Option<&[String]>,
+    summaries: bool,
+) -> (Vec<Finding>, Vec<Origin>)
+where
+    F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
+{
     let files: Vec<&SourceFile> = sources.iter().map(|(file, _)| file).collect();
     let index = resolve::Index::build(project, &files);
     let data = cross::build_data(sources, &index);
@@ -82,11 +112,13 @@ pub(crate) fn run(
 
     let mut seeds: BTreeMap<Key, Seed> = BTreeMap::new();
     let mut queue: VecDeque<Work> = VecDeque::new();
+    let mut origins = Vec::new();
     seed_handlers(
         &data,
         &fields,
         &mut seeds,
         &mut queue,
+        &mut origins,
         body_ownership.as_deref(),
     );
 
@@ -100,13 +132,20 @@ pub(crate) fn run(
 
     if !summaries {
         let mut collected = BTreeMap::new();
-        return run_pass(&pass, &mut seeds, &mut queue, Some(sink), &mut collected);
+        let findings = run_pass(
+            &pass,
+            &mut seeds,
+            &mut queue,
+            Some(&mut sink),
+            &mut collected,
+        );
+        return (findings, origins);
     }
 
     let initial_seeds = seeds.clone();
     let initial_queue = queue.clone();
     let mut collected = BTreeMap::new();
-    run_pass(&pass, &mut seeds, &mut queue, None, &mut collected);
+    run_pass::<F>(&pass, &mut seeds, &mut queue, None, &mut collected);
     seeds = initial_seeds;
     queue = initial_queue;
     let pass = Pass {
@@ -114,19 +153,23 @@ pub(crate) fn run(
         ..pass
     };
     let mut ignored = BTreeMap::new();
-    run_pass(&pass, &mut seeds, &mut queue, Some(sink), &mut ignored)
+    let findings = run_pass(&pass, &mut seeds, &mut queue, Some(&mut sink), &mut ignored);
+    (findings, origins)
 }
 
 // The worklist loop reads better as one function: every branch touches the same queues
 // and seed map, and splitting it would pass eight mutable locals through a helper.
 #[allow(clippy::too_many_lines)]
-fn run_pass(
+fn run_pass<F>(
     pass: &Pass<'_>,
     seeds: &mut BTreeMap<Key, Seed>,
     queue: &mut VecDeque<Work>,
-    sink: Option<Sink>,
+    mut sink: Option<&mut F>,
     collected: &mut BTreeMap<String, TaintValue>,
-) -> Vec<Finding> {
+) -> Vec<Finding>
+where
+    F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
+{
     let mut out = Vec::new();
 
     while let Some(work) = queue.pop_front() {
@@ -159,8 +202,9 @@ fn run_pass(
                 continue;
             };
 
-            if let Some(sink) = sink {
-                out.extend(sink(&ctx, cfg.node(id), state, work.guarded));
+            if let Some(sink) = sink.as_mut() {
+                let sink = &mut **sink;
+                out.extend(sink(&ctx, cfg.node(id), state, work.guarded, &work.origins));
             }
 
             for call in calls_in_node(cfg.node(id)) {
@@ -171,7 +215,15 @@ fn run_pass(
                             || pass.body_ownership.is_some_and(|sanitizers| {
                                 crate::guard::has_ownership_check(&body, sanitizers)
                             });
-                        enqueue_closure(work.key.file, body, state.clone(), guarded, seeds, queue);
+                        enqueue_closure(
+                            work.key.file,
+                            body,
+                            state.clone(),
+                            guarded,
+                            work.origins.clone(),
+                            seeds,
+                            queue,
+                        );
                     }
                 }
 
@@ -240,13 +292,17 @@ fn run_pass(
                     let state_changed = existing.state.join(&next);
                     let guard_changed = existing.guarded && !guarded;
                     existing.guarded &= guarded;
-                    state_changed || guard_changed
+                    let before = existing.origins.len();
+                    existing.origins.extend(work.origins.iter().copied());
+                    let origin_changed = existing.origins.len() != before;
+                    state_changed || guard_changed || origin_changed
                 } else {
                     seeds.insert(
                         key,
                         Seed {
                             state: next.clone(),
                             guarded,
+                            origins: work.origins.clone(),
                         },
                     );
                     true
@@ -260,6 +316,7 @@ fn run_pass(
                         body: function.body.clone(),
                         state: seed.state.clone(),
                         guarded: seed.guarded,
+                        origins: seed.origins.clone(),
                     });
                 }
             }
@@ -329,148 +386,6 @@ fn is_guarded(
         crate::guard::has_ownership_check_before(body, span, sanitizers)
     });
     already || callee_body || caller
-}
-
-fn seed_handlers(
-    data: &[Option<cross::FileData>],
-    fields: &BTreeMap<String, usize>,
-    seeds: &mut BTreeMap<Key, Seed>,
-    queue: &mut VecDeque<Work>,
-    body_ownership: Option<&[String]>,
-) {
-    for (file, item) in data.iter().enumerate() {
-        let Some(item) = item else {
-            continue;
-        };
-
-        for handler in plut_taint::handlers(&item.parsed.ast) {
-            let guarded = body_ownership.is_some_and(|sanitizers| {
-                crate::guard::has_ownership_check(&handler.body, sanitizers)
-            });
-            enqueue(file, handler, guarded, seeds, queue);
-        }
-
-        for path in plut_taint::handler_paths(&item.parsed.ast) {
-            let Some((target, function)) = cross::resolve_handler(data, fields, file, &path) else {
-                continue;
-            };
-
-            // A handler's first parameter is the player, and a method also receives
-            // `self` before that.
-            let skip = if function.params.first().is_some_and(|name| name == "self") {
-                2
-            } else {
-                1
-            };
-            let guarded = body_ownership.is_some_and(|sanitizers| {
-                crate::guard::has_ownership_check(&function.body, sanitizers)
-            });
-            enqueue(
-                target,
-                plut_taint::Handler {
-                    params: function.params.iter().skip(skip).cloned().collect(),
-                    body: function.body.clone(),
-                    player: skip
-                        .checked_sub(1)
-                        .and_then(|index| function.params.get(index))
-                        .cloned(),
-                },
-                guarded,
-                seeds,
-                queue,
-            );
-        }
-    }
-}
-
-fn enqueue_closure(
-    file: usize,
-    body: FunctionBody,
-    state: State,
-    guarded: bool,
-    seeds: &mut BTreeMap<Key, Seed>,
-    queue: &mut VecDeque<Work>,
-) {
-    let key = Key {
-        file,
-        start: start(&body),
-    };
-    if let Some(existing) = seeds.get_mut(&key) {
-        let state_changed = existing.state.join(&state);
-        let guard_changed = existing.guarded && !guarded;
-        existing.guarded &= guarded;
-        if state_changed || guard_changed {
-            queue.push_back(Work {
-                key,
-                name: None,
-                body,
-                state: existing.state.clone(),
-                guarded: existing.guarded,
-            });
-        }
-        return;
-    }
-    seeds.insert(
-        key,
-        Seed {
-            state: state.clone(),
-            guarded,
-        },
-    );
-    queue.push_back(Work {
-        key,
-        name: None,
-        body,
-        state,
-        guarded,
-    });
-}
-
-fn enqueue(
-    file: usize,
-    handler: plut_taint::Handler,
-    guarded: bool,
-    seeds: &mut BTreeMap<Key, Seed>,
-    queue: &mut VecDeque<Work>,
-) {
-    let key = Key {
-        file,
-        start: start(&handler.body),
-    };
-    if let Some(existing) = seeds.get_mut(&key) {
-        let changed = existing.guarded && !guarded;
-        existing.guarded &= guarded;
-        if changed {
-            queue.push_back(Work {
-                key,
-                name: None,
-                body: handler.body,
-                state: existing.state.clone(),
-                guarded: existing.guarded,
-            });
-        }
-        return;
-    }
-
-    let state = handler.initial_state();
-    seeds.insert(
-        key,
-        Seed {
-            state: state.clone(),
-            guarded,
-        },
-    );
-    queue.push_back(Work {
-        key,
-        name: None,
-        body: handler.body,
-        state,
-        guarded,
-    });
-}
-
-fn start(body: &FunctionBody) -> usize {
-    body.block().start_position().map_or(0, Position::bytes)
 }
 
 fn call_arguments(call: &FunctionCall) -> Vec<&Expression> {

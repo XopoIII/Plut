@@ -280,7 +280,7 @@ sh scripts/fetch-vulnerable.sh
 sh scripts/vulnerable-report.sh
 ```
 
-The current run produces 11 of 11 expected findings.
+The current run produces 12 of 12 expected findings.
 
 A third corpus is made of real `.rbxl` files, from 2006 to 2026, for the place reader:
 

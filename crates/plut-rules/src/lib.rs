@@ -54,12 +54,25 @@ pub mod luneblox;
 pub mod lute;
 mod script;
 pub mod secrets;
+mod sink;
 pub mod tokens;
 
 use plut_core::{Finding, Namespace, RunContext, Severity, SourceFile, Span};
 use plut_syntax::ParsedFile;
 
 pub use plut_core::TargetMask;
+pub use sink::is_modeled_sink;
+
+pub use flow::Coverage;
+
+/// Cross-module trust-boundary coverage for a project.
+#[must_use]
+pub fn trust_boundary_coverage(
+    project: &plut_core::Project,
+    sources: &[(plut_core::SourceFile, plut_syntax::LexedFile)],
+) -> Coverage {
+    flow::coverage(project, sources)
+}
 
 /// A read-only view of a standalone runtime's source and sink tables, for `plut trace`.
 #[derive(Debug, Clone)]
