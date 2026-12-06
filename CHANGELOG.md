@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.13.2 - 2026-12-06
+
+### Fixed
+
+- `GB403` reports only a statement-level `pcall`: a result assigned on the following
+  line is no longer a finding.
+- `[run] exclude` adds to the built-in excludes instead of replacing them;
+  `exclude_defaults = false` is the explicit escape hatch.
+- An unknown `--tests` or `--skips` ID is a usage error (exit `3`) instead of silently
+  turning every rule off.
+- An explicitly passed `--baseline FILE` must exist; only the default
+  `plut-baseline.json` is optional.
+
 ## v2.13.1 - 2026-12-06
 
 ### Fixed
