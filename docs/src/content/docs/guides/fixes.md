@@ -33,16 +33,12 @@ handler control flow and the reviewer has to decide whether the bound is correct
 
 Before writing, Plut checks that:
 
+- the file content still matches the source hash recorded by the analysis;
 - the file is still valid UTF-8;
 - every edit starts and ends on a character boundary;
 - the edits do not overlap;
 - the result still parses.
 
-Any file that fails a check is left untouched and reported as skipped. A file is written
-through a temporary file and renamed into place.
-
-## What is not here yet
-
-The first version does not compare a source hash with the analysis run, so an edit made
-between the scan and the write is not detected. The `review` level is the protection: a
-patch that matters is read before it is applied.
+A file whose content changed since the scan is skipped with a message to re-run the scan.
+Any other file that fails a check is also left untouched and reported as skipped. A file
+is written through a temporary file and renamed into place.

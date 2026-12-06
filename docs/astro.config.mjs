@@ -59,8 +59,19 @@ const sidebar = [
 				items: ['rules/gb401', 'rules/gb402', 'rules/gb403', 'rules/gb404'],
 			},
 			{
+				label: 'Client integrity',
+				items: ['rules/gb501', 'rules/gb502', 'rules/gb503', 'rules/gb504'],
+			},
+			{
 				label: 'Data and concurrency',
-				items: ['rules/gb112', 'rules/gb113', 'rules/gb114', 'rules/gb115', 'rules/gb117'],
+				items: [
+					'rules/gb112',
+					'rules/gb113',
+					'rules/gb114',
+					'rules/gb115',
+					'rules/gb117',
+					'rules/gb118',
+				],
 			},
 			{
 				label: 'LuneBlox',

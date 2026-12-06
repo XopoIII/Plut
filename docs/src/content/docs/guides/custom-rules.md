@@ -114,9 +114,10 @@ warning[C001] src/Hud.client.luau:8:2
 - `api.call_name(node)` returns the syntactic call name.
 - `api.offset(file, line, column)` converts a 1-based line/column to a byte offset.
 
-The lexer understands Luau strings, long strings, long comments, numeric suffixes, and the
-operators the language uses, including compound assignment. It is a lexical view, not a
-parser: it does not build an AST, resolve names or follow a value across functions.
+The token lexer understands Luau strings, long strings, long comments, numeric suffixes,
+and the operators the language uses, including compound assignment. It is a lexical view,
+not a parser: it does not build an AST, resolve names or follow a value across functions.
+Use `api.ast(file)` when a rule needs the parsed tree.
 
 ## AST rules
 
@@ -227,5 +228,6 @@ timeout = 60
 - Rules run after the built-in scan. They cannot suppress a built-in finding.
 - `plut metrics --hotspots` scores built-in findings only; a custom finding still
   appears in the normal scan.
-- The API is lexical. For syntax-aware checks, write a built-in Rust rule and ship it with
-  the tool.
+- Token helpers are lexical. For syntax-aware checks, use `api.ast(file)` with
+  `requires = { "ast" }`; a rule that needs project-wide flow still belongs in the
+  built-in Rust catalog.

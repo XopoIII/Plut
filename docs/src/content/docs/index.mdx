@@ -21,9 +21,10 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ## The trust boundary
 
-The client can send anything. The server owns the state. Plut reads a Rojo project,
-learns which file runs on the server, which on the client, and which on both, and follows a
-remote argument until it reaches a write, a DataStore, a Kick or another module.
+The client can send anything. The server owns the state. Plut reads a Rojo project, a
+plain Luau tree, a place file or an open Studio session, learns which file runs on the
+server, which on the client, and which on both, and follows a remote argument until it
+reaches a write, a DataStore, a Kick or another module.
 
 ```lua title="Shop.server.luau"
 Remote.OnServerEvent:Connect(function(player, amount)
@@ -45,7 +46,7 @@ formats, `selene` lints style, `luau-lsp` checks types, and Plut owns the trust
 boundary. It reports a value that crossed it, not the word "vulnerable".
 
 <CardGrid>
-	<LinkCard title="Forty-four built-in rules" href="/Plut/rules/" description="Each page states its default and its false-positive boundary." />
+	<LinkCard title="Fifty-eight built-in rules" href="/Plut/rules/" description="Each page states its default and its false-positive boundary." />
 	<LinkCard title="Cross-module taint" href="/Plut/rules/gb103/" description="A handler, a require, and the module that writes the state." />
 	<LinkCard title="BlinkBlox IDL" href="/Plut/rules/gb910/" description="Rate limits, validations and the contract between the IDL and the code." />
 	<LinkCard title="Maintainability metrics" href="/Plut/guides/metrics/" description="Radon-style raw lines, complexity and MI, as a separate report." />
@@ -55,9 +56,9 @@ boundary. It reports a value that crossed it, not the word "vulnerable".
 ## Frequently asked questions
 
 **What is Plut?** Plut is a static security analyzer for Luau and Roblox
-projects. It reads a Rojo project, resolves which script runs on the server, the client,
-or both, and reports where a value controlled by the client reaches an operation the
-server trusts.
+projects. It reads a Rojo project, a plain tree, a place file or an open Studio session,
+resolves which script runs on the server, the client, or both, and reports where a value
+controlled by the client reaches an operation the server trusts.
 
 **What does it not do?** It does not format, lint style, or type check. `stylua` formats,
 `selene` lints style, `luau-lsp` checks types. Plut owns the trust boundary.
@@ -66,7 +67,7 @@ server trusts.
 follows a remote argument across modules until it reaches a write, a DataStore, a Kick,
 or another module.
 
-**How do I run it in CI?** Use the composite action `XopoIII/Plut@v2.1.2`, or run
+**How do I run it in CI?** Use the composite action `XopoIII/Plut@v2.13.3`, or run
 the binary with `--format sarif`. The step fails when a finding is at or above the deny
 level.
 

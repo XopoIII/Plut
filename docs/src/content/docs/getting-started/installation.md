@@ -18,6 +18,12 @@ plut --version
 
 Rokit reads the release asset and finds the binary inside the archive.
 
+## From crates.io
+
+```sh
+cargo install plut-cli
+```
+
 ## From source
 
 Rust stable is enough; the workspace declares its minimum supported version.

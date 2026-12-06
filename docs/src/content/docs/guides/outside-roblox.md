@@ -1,10 +1,11 @@
 ---
-title: "Analyze plain Luau and LuneBlox"
-description: "Run Plut on standalone Luau, LuneBlox scripts and other Luau runtimes without a Roblox place."
+title: "Analyze plain Luau, LuneBlox and Lute"
+description: "Run Plut on standalone Luau, LuneBlox and Lute scripts without a Roblox place."
 ---
 
 Plut is not tied to Roblox. A plain Luau tree is analyzed with the same parser and taint
-engine, using the runtime-agnostic rules and, for LuneBlox, the LuneBlox-specific rules.
+engine, using the runtime-agnostic rules and, for LuneBlox or Lute, the runtime-specific
+rules.
 
 ## Select the model
 
@@ -52,15 +53,18 @@ run on every target.
 
 ## What a LuneBlox project gets
 
-With `targets = ["luneblox"]` Plut follows LuneBlox sources to LuneBlox sinks:
+With `targets = ["luneblox"]` Plut follows LuneBlox sources to LuneBlox sinks.
+The sources are `process.args`, `process.env`, `stdio.readLine`, `stdio.readToEnd`,
+`fs.readFile`, `fs.readDir`, `fs.metadata`, `net.request`, `serde.decode`,
+`serde.decompress`, and the request parameter of `net.serve` / `net.http.serve`.
 
 | Rule | Source | Sink |
 | --- | --- | --- |
-| `LNB001` | `process.args`, `process.env`, `stdio.stdin`, `fs.readFile`, `net.request` | `process.exec`, `process.create` |
-| `LNB002` | the same | `fs.readFile`, `fs.writeFile`, `fs.removeFile`, `fs.removeDir`, `fs.move`, `fs.copy`, `fs.readDir`, `fs.metadata` |
-| `LNB003` | the same, plus the request parameter of `net.serve` | `net.request` |
+| `LNB001` | all sources | any argument of `process.exec`, `process.create` |
+| `LNB002` | all sources | first argument of `fs.readFile`, `fs.writeFile`, `fs.writeDir`, `fs.removeFile`, `fs.removeDir`, `fs.move`, `fs.copy`, `fs.readDir`, `fs.metadata`, `fs.isFile`, `fs.isDir` |
+| `LNB003` | all sources | `net.request`, `net.socket`, `net.http.request`, `net.ws.connect`, `net.tcp.connect` |
 | `LNB004` | — | `net.request` with `http://` |
-| `LNB005` | — | `print`, `stdio.write` mentioning `secret` |
+| `LNB005` | — | `print`, `stdio.write`, `stdio.ewrite` mentioning `secret` |
 
 `require("@lune/fs")` is resolved, including aliases:
 
@@ -79,19 +83,21 @@ error[LNB002] main.luau:4:1
   a client-controlled value is used as a filesystem path
 ```
 
-The analysis is intraprocedural. A source assigned anywhere in a function seeds that
-binding for the function; a sink it reaches is reported. Values crossing modules are not
-summarized yet.
+The standalone analysis is intraprocedural. A source assigned anywhere in a function
+seeds that binding for the function; a sink it reaches is reported. Cross-module
+summaries are not part of the standalone runtime rules.
 
 ## What a Lute project gets
 
-With `targets = ["lute"]` Plut follows Lute sources to Lute sinks:
+With `targets = ["lute"]` Plut follows Lute sources to Lute sinks. The sources are
+`process.args`, `process.env`, `io.input`, `fs.readFileToString`, `net.request`,
+`net.websocket` and `json.deserialize`.
 
 | Rule | Source | Sink |
 | --- | --- | --- |
-| `LT001` | `process.args`, `process.env`, `io.input`, `fs.readFileToString`, `net.request`, `net.websocket`, `json.deserialize` | `process.run`, `process.system` |
-| `LT002` | the same | `@std/fs` path functions |
-| `LT003` | the same | `net.request`, `net.websocket` |
+| `LT001` | all sources | any argument of `process.run`, `process.system` |
+| `LT002` | all sources | path argument of `fs.readFileToString`, `fs.writeStringToFile`, `fs.open`, `fs.remove`, `fs.removeDirectory`, `fs.metadata`, `fs.listDirectory`, `fs.type`, `fs.walk`, `fs.watch`, `fs.createDirectory`, `fs.exists`; either argument of `fs.move`, `fs.copy`, `fs.link`, `fs.symbolicLink` |
+| `LT003` | all sources | `net.request`, `net.websocket` |
 | `LT004` | - | `net.request` or `net.websocket` with `http://` |
 | `LT005` | - | `print`, `io.write`, `io.ewrite` mentioning `secret` |
 
@@ -157,4 +163,5 @@ See [Custom rules](/Plut/guides/custom-rules/) for the full protocol.
 
 - [Configuration](/Plut/getting-started/configuration/) for `model`, `targets` and
   `[rules]`.
-- [LuneBlox rules](/Plut/rules/lnb001/) for the false-positive boundary of each rule.
+- [LuneBlox rules](/Plut/rules/lnb001/) and [Lute rules](/Plut/rules/lt001/) for the
+  false-positive boundary of each rule.

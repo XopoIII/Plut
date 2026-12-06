@@ -28,13 +28,16 @@ the sink, not at the function definition.
 
 ### LuneBlox
 
-Sources: `process.args`, `process.env`, `stdio.stdin`, `fs.readFile`, `fs.readDir`,
-`fs.metadata`, `net.request`, `serde.decode`, and the request parameter of `net.serve`.
+Sources: `process.args`, `process.env`, `stdio.readLine`, `stdio.readToEnd`,
+`fs.readFile`, `fs.readDir`, `fs.metadata`, `net.request`, `serde.decode`,
+`serde.decompress`, and the request parameter of `net.serve` / `net.http.serve`.
 
 Command sinks: `process.exec`, `process.create`.
-Path sinks: the `fs` functions listed in [LNB002](/Plut/rules/lnb002/).
-URL sinks: `net.request`.
-Console sinks: `print`, `stdio.write`.
+Path sinks: the first argument of the `fs` functions listed in
+[LNB002](/Plut/rules/lnb002/).
+URL sinks: `net.request`, `net.socket`, `net.http.request`, `net.ws.connect`,
+`net.tcp.connect`.
+Console sinks: `print`, `stdio.write`, `stdio.ewrite`.
 
 ### Lute
 
@@ -91,15 +94,16 @@ fs.readFileToString(safe) -- quiet when safePath is configured
 
 `plut trace` prints the effective table, including overrides.
 
-## What the analysis does not do yet
+## Limits of the standalone analysis
 
 - Cross-module summaries: a source in one file does not taint a value in another.
 - Custom sanitizers: an explicit check is recognized only when the rule models it.
 - Whole-program points-to analysis.
 
-The walk is intraprocedural: a source assigned anywhere in a function seeds the binding
-for that function, and a sink that binding reaches is reported. Values crossing a function
-boundary are not summarized.
+The standalone walk is intraprocedural: a source assigned anywhere in a function seeds
+the binding for that function, and a sink that binding reaches is reported. Values
+crossing a function boundary are not summarized. The Roblox rules use the project-level
+taint engine, which does follow calls across modules; see [GB103](/Plut/rules/gb103/).
 
 ## Why a rule was quiet
 
@@ -115,4 +119,5 @@ boundary are not summarized.
 
 - [Configuration](/Plut/getting-started/configuration/) for `model` and `targets`.
 - [Rules](/Plut/rules/) for every ID and its false-positive boundary.
-- [Analyze plain Luau and LuneBlox](/Plut/guides/outside-roblox/) for a complete project.
+- [Analyze plain Luau, LuneBlox and Lute](/Plut/guides/outside-roblox/) for a complete
+  project.

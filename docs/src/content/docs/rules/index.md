@@ -4,8 +4,10 @@ title: "Rules"
 
 Every built-in rule, its default, and the page that states its false-positive boundary.
 `plut --list-rules` prints the severity, confidence, default, targets, CWE and name for
-every rule; `plut --explain GB201` describes one. Custom rules have their own IDs and their
-own [guide](/Plut/guides/custom-rules/).
+every catalogued rule; `plut --explain GB201` describes one. `GB000` is the file-level
+analysis failure: it is always on and is not part of the catalog printed by
+`--list-rules`. Custom rules have their own IDs and their own
+[guide](/Plut/guides/custom-rules/).
 
 | ID | Rule | Severity | Confidence | Targets | CWE | Default |
 | --- | --- | --- | --- | --- | --- | --- |

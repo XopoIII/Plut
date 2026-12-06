@@ -36,7 +36,7 @@ flags, such as `--baseline plut-baseline.json` or `--deny error`.
 | `version` | `latest` | Release tag to download. Pin it for reproducibility. |
 | `summary` | `false` | Append a Markdown findings table to the GitHub step summary. |
 
-Tags: `luau`, `roblox`, `security`, `static-analysis`, `code-quality`.
+Tags: `luau`, `roblox`, `security`, `static-analysis`, `code-quality`, `client-to-server`.
 
 The action installs `plut` only. If the project has custom rules, install the runtime
 in the job as well; otherwise the built-in scan runs and the custom rules are skipped with

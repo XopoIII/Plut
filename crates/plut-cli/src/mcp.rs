@@ -69,7 +69,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "plut_scan",
-            "description": "Scan a Roblox project for security findings. Returns JSON with the \
+            "description": "Scan a Luau project for security findings. Returns JSON with the \
                             files analyzed and every finding, including the rule id, the path, \
                             the line and a suggested fix.",
             "inputSchema": {
@@ -85,7 +85,7 @@ fn tools() -> Value {
         },
         {
             "name": "plut_metrics",
-            "description": "Measure a Roblox project: raw lines, cyclomatic complexity per \
+            "description": "Measure a Luau project: raw lines, cyclomatic complexity per \
                             function, maintainability index and Halstead volume. This is an \
                             advisory report, not a list of findings.",
             "inputSchema": {
