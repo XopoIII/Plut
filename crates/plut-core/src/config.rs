@@ -8,8 +8,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::Error;
 
 mod contexts;
+mod run;
 
 pub use contexts::Contexts;
+pub use run::{DEFAULT_EXCLUDES, RunConfig};
 
 /// Project-level configuration, read from `plut.toml` at the project root.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -327,45 +329,6 @@ impl Default for ProjectConfig {
     }
 }
 
-/// What to analyze.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default)]
-pub struct RunConfig {
-    /// Glob patterns, relative to the project root, that are never analyzed.
-    pub exclude: Vec<String>,
-}
-
-impl Default for RunConfig {
-    fn default() -> Self {
-        Self {
-            exclude: vec![
-                // Third-party code installed by a package manager. A finding in a
-                // dependency is not the project's to fix.
-                "**/roblox_packages/**".to_owned(),
-                "**/roblox_server_packages/**".to_owned(),
-                "**/Packages/**".to_owned(),
-                "**/node_modules/**".to_owned(),
-                "**/vendor/**".to_owned(),
-                // Test code is not shipped with the game. Environment tricks and test
-                // vectors live here by design, and flagging them is noise on real
-                // projects.
-                "**/test/**".to_owned(),
-                "**/tests/**".to_owned(),
-                "**/spec/**".to_owned(),
-                "**/*.spec.luau".to_owned(),
-                "**/*.test.luau".to_owned(),
-                // Benchmarks and examples are not shipped either.
-                "**/benchmark/**".to_owned(),
-                "**/benchmarks/**".to_owned(),
-                "**/example/**".to_owned(),
-                "**/examples/**".to_owned(),
-                // Typedefs for the editor, not code that runs.
-                "**/*.d.luau".to_owned(),
-            ],
-        }
-    }
-}
-
 impl Config {
     /// Load configuration, falling back to defaults when no file exists.
     ///
@@ -403,6 +366,19 @@ mod tests {
             config.project.targets.resolve(true),
             vec![super::Target::Bare]
         );
+    }
+
+    #[test]
+    fn missing_run_section_keeps_the_defaults() {
+        let config: Config = toml::from_str("").expect("empty config");
+        assert!(
+            config
+                .run
+                .exclude
+                .iter()
+                .any(|pattern| pattern == "**/tests/**")
+        );
+        assert!(config.run.exclude_defaults);
     }
 
     #[test]

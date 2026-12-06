@@ -19,8 +19,11 @@ model = "auto"
 targets = "auto"
 
 [run]
-# Extra globs that are never analyzed.
+# Extra globs that are never analyzed. These are appended to the built-in
+# exclusions (packages, tests, examples and typedefs).
 exclude = ["**/third_party/**"]
+# Set to false to analyze the built-in exclusions as ordinary source.
+exclude_defaults = false
 
 [custom]
 # Luau rules executed by luneblox.
@@ -67,6 +70,10 @@ Dependencies, generated code, tests, benchmarks and examples are not analyzed:
 - `test`, `tests`, `spec`, `*.spec.luau`, `*.test.luau`;
 - `benchmark`, `benchmarks`, `example`, `examples`;
 - `*.d.luau`.
+
+`[run] exclude` adds to this list; it does not replace it. Set
+`[run] exclude_defaults = false` when a project deliberately wants to analyze tests or
+vendored code, and then list every path it needs.
 
 A file that declares itself generated is skipped and counted separately.
 
