@@ -136,17 +136,34 @@ fn directive(comment: &str) -> Option<(Directive, Filter)> {
     };
 
     let rules: BTreeSet<String> = rest
+        .split("--")
+        .next()
+        .unwrap_or(rest)
         .split(|character: char| character.is_whitespace() || character == ',')
         .filter(|token| !token.is_empty())
-        .map(str::to_ascii_uppercase)
+        .map(|token| {
+            token
+                .trim_matches(|character: char| !character.is_ascii_alphanumeric())
+                .to_ascii_uppercase()
+        })
+        .filter(|token| is_rule_id(token))
         .collect();
 
     Some((
         kind,
         Filter {
-            rules: (!rules.is_empty()).then_some(rules),
+            // No IDs at all suppresses everything; text that is not an ID (a reason, or a typo
+            // like `GB401:`) names no rule and suppresses nothing.
+            rules: (!rest.trim().is_empty()).then_some(rules),
         },
     ))
+}
+
+/// Whether the token is a rule ID: letters, then digits, such as `GB401`, `LNB001` or `C001`.
+/// Everything else beside a directive is a reason, never an ID.
+fn is_rule_id(token: &str) -> bool {
+    let letters = token.chars().take_while(char::is_ascii_alphabetic).count();
+    letters > 0 && letters < token.len() && token[letters..].chars().all(|c| c.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -217,6 +234,40 @@ mod tests {
     #[test]
     fn file_level() {
         assert!(project("-- plut-ignore-file\nprint(1)\n", vec![finding("GB201", 2)]).is_empty());
+    }
+
+    #[test]
+    fn a_reason_after_dashes_is_not_read_as_rule_ids() {
+        assert!(
+            project(
+                "-- plut-ignore-file GB201 -- reviewed: the payload is a literal\nprint(1)\n",
+                vec![finding("GB201", 2)]
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_colon_after_an_id_still_names_the_rule() {
+        assert!(
+            project(
+                "-- plut-ignore-file GB201: reviewed\nprint(1)\n",
+                vec![finding("GB201", 2)]
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn prose_without_an_id_suppresses_nothing() {
+        assert_eq!(
+            project(
+                "-- plut-ignore-file reviewed, and fine\nprint(1)\n",
+                vec![finding("GB201", 2)]
+            )
+            .len(),
+            1
+        );
     }
 
     #[test]
