@@ -3,10 +3,11 @@
 //! `pcall(fn)` as a statement catches the error and discards it. The code then continues as
 //! if nothing happened, which is how a failed save becomes silent data loss.
 
-use plut_core::{Finding, Severity};
-use plut_syntax::full_moon::tokenizer::Symbol;
+use plut_core::{Finding, Severity, Span};
+use plut_syntax::full_moon::ast::{Call, FunctionCall, Prefix, Stmt, Suffix};
+use plut_syntax::full_moon::node::Node as NodeTrait;
+use plut_syntax::full_moon::visitors::Visitor;
 
-use crate::tokens::Significant;
 use crate::{ContextMask, FileCtx, Rule, RuleMeta, finding};
 
 static META: RuleMeta = RuleMeta {
@@ -34,42 +35,63 @@ impl Rule for Gb403 {
             return Vec::new();
         }
 
-        let tokens = Significant::new(ctx.parsed);
-        let mut out = Vec::new();
+        let mut collect = Collect::default();
+        collect.visit_ast(&ctx.parsed.ast);
 
-        for index in 0..tokens.len() {
-            if !tokens.identifier(index, "pcall") || !tokens.symbol(index + 1, Symbol::LeftParen) {
-                continue;
-            }
-
-            // The statement starts with `pcall`, so nothing reads the boolean it returns.
-            let start = tokens.statement_start(index);
-            if start != index {
-                continue;
-            }
-
-            let Some(close) = tokens.closing_paren(index + 1) else {
-                continue;
-            };
-            let Some(span) = tokens.span(index, close) else {
-                continue;
-            };
-
-            out.push(finding(
-                &META,
-                ctx,
-                span,
-                "this pcall discards its result and its error".to_owned(),
-                Some(
-                    "Bind the result and decide what to do with a failure: retry, report, or \
-                     fail loudly. A swallowed error is the hardest kind to find in production."
-                        .to_owned(),
-                ),
-            ));
-        }
-
-        out
+        collect
+            .spans
+            .into_iter()
+            .map(|span| {
+                finding(
+                    &META,
+                    ctx,
+                    span,
+                    "this pcall discards its result and its error".to_owned(),
+                    Some(
+                        "Bind the result and decide what to do with a failure: retry, report, or \
+                         fail loudly. A swallowed error is the hardest kind to find in production."
+                            .to_owned(),
+                    ),
+                )
+            })
+            .collect()
     }
+}
+
+#[derive(Default)]
+struct Collect {
+    spans: Vec<Span>,
+}
+
+impl Visitor for Collect {
+    fn visit_stmt(&mut self, statement: &Stmt) {
+        let Stmt::FunctionCall(call) = statement else {
+            return;
+        };
+        if !is_pcall(call) {
+            return;
+        }
+        let Some(span) = span_of(call) else {
+            return;
+        };
+        self.spans.push(span);
+    }
+}
+
+/// Whether the call is the free `pcall` function itself, not a method that happens to be
+/// named `pcall` and not a nested call used as an argument.
+fn is_pcall(call: &FunctionCall) -> bool {
+    matches!(call.prefix(), Prefix::Name(token) if token.token().to_string() == "pcall")
+        && matches!(
+            call.suffixes().next(),
+            Some(Suffix::Call(Call::AnonymousCall(_)))
+        )
+}
+
+fn span_of(call: &FunctionCall) -> Option<Span> {
+    let start = call.start_position()?.bytes();
+    let end = call.end_position()?.bytes();
+    Some(Span::new(start, end))
 }
 
 #[cfg(test)]
@@ -109,7 +131,30 @@ mod tests {
     }
 
     #[test]
+    fn ignores_a_bound_result_on_the_next_line() {
+        assert_eq!(
+            check("local ok, result =\n\tpcall(function() save() end)"),
+            0
+        );
+    }
+
+    #[test]
     fn ignores_a_pcall_inside_an_expression() {
         assert_eq!(check("local value = pcall(fn) and 1 or 2"), 0);
+    }
+
+    #[test]
+    fn fires_after_another_statement() {
+        assert_eq!(check("save()\npcall(function() end)"), 1);
+    }
+
+    #[test]
+    fn fires_inside_a_function_body() {
+        assert_eq!(check("local function run()\n\tpcall(save)\nend"), 1);
+    }
+
+    #[test]
+    fn ignores_a_method_named_pcall() {
+        assert_eq!(check("pcall:run()"), 0);
     }
 }
