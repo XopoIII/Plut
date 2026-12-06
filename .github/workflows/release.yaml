@@ -9,8 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@nextest
+      - name: Test
+        run: cargo nextest run --workspace --locked --all-features
+
   create-release:
     name: create release
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -23,6 +34,7 @@ jobs:
 
   publish-crates:
     name: publish crates to crates.io
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

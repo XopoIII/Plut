@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.11.1 - 2026-12-06
+
+Release hardening and parser parity.
+
+### Added
+
+- `scripts/parse-parity.sh` compares `full_moon` with the official Luau parser on the
+  fetched corpora. A file the official parser accepts and `full_moon` rejects fails the
+  script. A scheduled CI job runs it weekly and on demand.
+- A docs test enforces a rule page with a rendered finding example for every built-in
+  rule.
+
+### Changed
+
+- A command-line usage error now exits `3`, matching the documented contract; `--help`
+  and `--version` still exit `0`.
+- The release workflow runs the workspace tests before creating the release or
+  publishing a crate.
+
 ## v2.11.0 - 2026-12-06
 
 Ownership precision, plain-tree contexts, and standalone source seeding.

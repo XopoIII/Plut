@@ -83,7 +83,8 @@ See [Custom rules](/Plut/guides/custom-rules/) for the full API and configuratio
 | --- | --- |
 | `0` | Clean, or only baselined findings |
 | `1` | Findings at or above `--deny` |
-| `2` | Internal or usage error |
+| `2` | Internal error |
+| `3` | Usage error |
 
 ## Next
 

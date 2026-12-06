@@ -249,7 +249,10 @@ impl From<Level> for Severity {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => return usage_exit(error),
+    };
 
     if cli.list_rules || cli.explain.is_some() {
         return rules_info(&cli);
@@ -304,6 +307,21 @@ fn main() -> ExitCode {
             eprintln!("plut: {error}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// Map a clap parse error to the documented exit code. Help and version are success;
+/// every other parse error is a usage error (`3`).
+fn usage_exit(error: clap::Error) -> ExitCode {
+    let informational = matches!(
+        error.kind(),
+        clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+    );
+    let _ = error.print();
+    if informational {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(3)
     }
 }
 

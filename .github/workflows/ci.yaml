@@ -154,6 +154,11 @@ jobs:
           cargo run -q -- --explain GB201 > /dev/null
           cargo run -q -- --explain LNB003 > /dev/null
           cargo run -q -- --explain LT003 > /dev/null
+          set +e
+          cargo run -q -- --not-a-flag > /dev/null 2>&1
+          code=$?
+          set -e
+          test "$code" -eq 3
 
       - name: Schema validation
         if: matrix.cargo-target == 'x86_64-unknown-linux-gnu'
@@ -167,3 +172,35 @@ jobs:
           python -m check_jsonschema \
             --schemafile docs/public/plut.schema.json \
             "$RUNNER_TEMP/plut.json"
+
+  # The corpus is large and public, so the parity gate runs on the weekly schedule and
+  # on demand, not on every pull request. Any file the official parser accepts and
+  # full_moon rejects fails this job (ADR-003).
+  parity:
+    name: Parse parity
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rokit
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+
+      - name: Install tools
+        run: rokit install
+
+      - name: Fetch corpora
+        run: |
+          sh scripts/fetch-corpus.sh
+          sh scripts/fetch-gb117.sh
+          sh scripts/fetch-gb118.sh
+          sh scripts/fetch-vulnerable.sh
+          sh scripts/fetch-standalone.sh
+
+      - name: Parse parity
+        run: sh scripts/parse-parity.sh

@@ -72,7 +72,7 @@ project that already has a backlog, then remove entries as they are fixed.
 `--deny` selects the level that fails the run: `info`, `warning` (default) or `error`.
 `--min-confidence` hides findings below `low`, `medium` or `high`; the default is `low`.
 Exit codes are `0` clean or baselined only, `1` findings at or above the deny level, `2`
-internal or usage error.
+internal error, `3` usage error.
 
 ## Suppression comments
 
