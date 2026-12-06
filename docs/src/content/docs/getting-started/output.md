@@ -88,5 +88,12 @@ loadstring(payload) -- plut-ignore GB201
 
 `-- plut-ignore-next-line [IDs]` applies to the following line; `-- plut-ignore-file
 [IDs]` applies to the whole file. Without IDs, every rule on that line or in that file is
-suppressed. `GB000` is never suppressed. The summary reports the number suppressed, and
+suppressed. A reason may follow the IDs after `--`:
+
+```lua
+-- plut-ignore-file GB401 -- the connection lives as long as the script
+```
+
+Only a token shaped like a rule ID (`GB401`, `LNB001`, `C001`) names a rule; prose beside it is a
+reason. `GB000` is never suppressed. The summary reports the number suppressed, and
 `--show-suppressed` prints the suppressed findings.
