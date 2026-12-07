@@ -11,10 +11,15 @@ use super::FileMetrics;
 /// A file ranked for review by security findings and complexity.
 #[derive(Debug, Clone, Serialize)]
 pub struct Hotspot {
+    /// The file path.
     pub path: PathBuf,
+    /// Error-severity findings.
     pub errors: usize,
+    /// Warning-severity findings.
     pub warnings: usize,
+    /// Info-severity findings.
     pub info: usize,
+    /// The highest function complexity in the file.
     pub max_complexity: usize,
     /// `errors * 20 + warnings * 5 + info + max_complexity`.
     pub score: usize,

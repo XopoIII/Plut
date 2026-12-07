@@ -4,8 +4,11 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum MiRank {
+    /// Highly maintainable.
     A,
+    /// Moderately maintainable.
     B,
+    /// Hard to maintain.
     C,
 }
 

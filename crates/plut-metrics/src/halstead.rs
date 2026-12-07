@@ -15,16 +15,27 @@ use plut_syntax::full_moon::tokenizer::{Symbol, Token, TokenType};
 /// The Halstead numbers for one file.
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Halstead {
+    /// Unique operator symbols.
     pub distinct_operators: usize,
+    /// Unique operand symbols.
     pub distinct_operands: usize,
+    /// Total operator occurrences.
     pub operators: usize,
+    /// Total operand occurrences.
     pub operands: usize,
+    /// Distinct operators plus distinct operands.
     pub vocabulary: usize,
+    /// Total operators plus total operands.
     pub length: usize,
+    /// Program volume.
     pub volume: f64,
+    /// Program difficulty.
     pub difficulty: f64,
+    /// Programming effort.
     pub effort: f64,
+    /// Estimated time to write the code.
     pub time: f64,
+    /// Estimated delivered bugs.
     pub bugs: f64,
 }
 

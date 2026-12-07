@@ -11,8 +11,10 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Contexts {
+    /// Only file suffixes set a context.
     #[default]
     Suffixes,
+    /// Directory names also set a context.
     Paths,
 }
 

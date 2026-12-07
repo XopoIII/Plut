@@ -49,8 +49,11 @@ pub fn enabled(switches: &BTreeMap<String, String>) -> bool {
 }
 
 /// A parse-free view of one module: the source file and its lexer tokens.
+#[derive(Debug)]
 pub struct Module<'a> {
+    /// The source file.
     pub file: &'a SourceFile,
+    /// The lexed tokens.
     pub lexed: &'a LexedFile,
 }
 

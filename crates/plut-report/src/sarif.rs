@@ -12,11 +12,17 @@ pub const SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 /// A built-in rule description used in `tool.driver.rules`.
 #[derive(Debug, Clone)]
 pub struct RuleInfo {
+    /// The rule id.
     pub id: String,
+    /// The rule name.
     pub name: String,
+    /// A one-line description.
     pub summary: String,
+    /// The rule's default severity.
     pub severity: Severity,
+    /// How strongly the rule believes its findings.
     pub confidence: Confidence,
+    /// The CWE this rule maps to, when one applies.
     pub cwe: Option<u32>,
 }
 

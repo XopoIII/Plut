@@ -16,7 +16,9 @@ pub use full_moon;
 /// A parsed Luau file plus the index needed to turn byte offsets into line and column.
 #[derive(Debug)]
 pub struct ParsedFile {
+    /// The parsed syntax tree.
     pub ast: Ast,
+    /// Byte offset to line and column.
     pub line_index: LineIndex,
     tokens: Vec<Token>,
     structural: Structural,
@@ -90,6 +92,7 @@ impl ParsedFile {
 /// all of them is unnecessary; keeping the tokens and the structural markers is enough.
 #[derive(Debug)]
 pub struct LexedFile {
+    /// Byte offset to line and column.
     pub line_index: LineIndex,
     tokens: Vec<Token>,
     structural: Structural,
@@ -152,6 +155,7 @@ impl Visitor for Collect<'_> {
 /// Every reason a file did not parse, kept together so `GB000` can list them.
 #[derive(Debug)]
 pub struct ParseError {
+    /// Every parser error, in order.
     pub messages: Vec<String>,
 }
 

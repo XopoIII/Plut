@@ -29,6 +29,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports a direct receipt handler that grants and never names the purchase id.
+#[derive(Debug)]
 pub struct Gb309;
 
 impl Rule for Gb309 {

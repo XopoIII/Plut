@@ -37,6 +37,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports client Instances used without a type, class and boundary check.
+#[derive(Debug)]
 pub struct Gb111;
 
 impl Rule for Gb111 {

@@ -23,7 +23,7 @@ const MAX_REPORTED_ERRORS: usize = 10;
 /// A project without a rules directory, or without an installed runtime, shares the same
 /// quiet path: nothing is reported and the built-in scan is untouched.
 #[must_use]
-pub fn check(
+pub(crate) fn check(
     project: &Project,
     config: &Config,
     switches: &BTreeMap<String, String>,

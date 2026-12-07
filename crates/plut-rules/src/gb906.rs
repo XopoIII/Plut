@@ -38,6 +38,7 @@ pub static GB906: RuleMeta = RuleMeta {
 };
 
 /// Reports client values written into `ProfileStore`, `ProfileService`, Lapis or `DataStore2`.
+#[derive(Debug)]
 pub struct Gb906;
 
 impl Rule for Gb906 {

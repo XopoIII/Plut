@@ -26,6 +26,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports credential-shaped literals in arguments of `FireClient` and friends.
+#[derive(Debug)]
 pub struct Gb302;
 
 impl Rule for Gb302 {

@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports a `loadstring` whose only argument is an escape-heavy string literal.
+#[derive(Debug)]
 pub struct Gb203;
 
 impl Rule for Gb203 {

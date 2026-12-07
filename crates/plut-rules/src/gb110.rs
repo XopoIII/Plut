@@ -36,6 +36,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports client numbers that reach `DataStore:SetAsync` unsanitized.
+#[derive(Debug)]
 pub struct Gb110;
 
 impl Rule for Gb110 {

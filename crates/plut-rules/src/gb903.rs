@@ -25,6 +25,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports a direct `ProcessReceipt` handler in a `KeepBlox` project.
+#[derive(Debug)]
 pub struct Gb903;
 
 impl Rule for Gb903 {

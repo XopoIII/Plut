@@ -26,6 +26,7 @@ static META: RuleMeta = RuleMeta {
 const RECEIVERS: &[&str] = &["game", "workspace", "Workspace"];
 
 /// Reports `game:Destroy()` and `workspace:Destroy()`.
+#[derive(Debug)]
 pub struct Gb307;
 
 impl Rule for Gb307 {

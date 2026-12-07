@@ -16,7 +16,7 @@ use crate::analyze;
 const PROTOCOL: &str = "2024-11-05";
 
 /// Serve MCP on stdin and stdout until the input closes.
-pub fn serve() -> std::process::ExitCode {
+pub(crate) fn serve() -> std::process::ExitCode {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
 

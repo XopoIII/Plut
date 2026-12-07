@@ -35,6 +35,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports server-only services reached from shared code.
+#[derive(Debug)]
 pub struct Gb303;
 
 impl Rule for Gb303 {

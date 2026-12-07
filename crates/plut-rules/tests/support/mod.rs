@@ -11,7 +11,7 @@ use plut_syntax::{LexedFile, ParsedFile};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-pub struct Fixture {
+pub(crate) struct Fixture {
     root: PathBuf,
     pub project: Project,
     pub sources: Vec<(SourceFile, LexedFile)>,
@@ -23,7 +23,7 @@ impl Drop for Fixture {
     }
 }
 
-pub fn fixture(handler: &str, module: &str) -> Fixture {
+pub(crate) fn fixture(handler: &str, module: &str) -> Fixture {
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     let root = std::env::temp_dir().join(format!("plut-cross-{}-{number}", std::process::id()));
     fs::create_dir_all(&root).expect("temp root");

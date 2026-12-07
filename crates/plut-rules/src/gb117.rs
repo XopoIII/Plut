@@ -41,6 +41,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports A-Chassis vehicle remotes with no ownership check.
+#[derive(Debug)]
 pub struct Gb117;
 
 impl Rule for Gb117 {

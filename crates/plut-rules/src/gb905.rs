@@ -34,6 +34,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports client values written below a `KeepBlox` profile's `Data` table.
+#[derive(Debug)]
 pub struct Gb905;
 
 impl Rule for Gb905 {

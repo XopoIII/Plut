@@ -37,6 +37,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports executor-only identifiers in game code.
+#[derive(Debug)]
 pub struct Gb502;
 
 impl Rule for Gb502 {

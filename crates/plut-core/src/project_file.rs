@@ -12,7 +12,7 @@ use crate::index::is_luau;
 use crate::sourcemap::Instance;
 
 /// Build instances from a Rojo project file.
-pub fn instances(path: &Path) -> Result<Vec<Instance>, Error> {
+pub(crate) fn instances(path: &Path) -> Result<Vec<Instance>, Error> {
     let text = std::fs::read_to_string(path).map_err(|source| Error::Read {
         path: path.to_path_buf(),
         source,

@@ -27,7 +27,7 @@ const READ_CHUNK: usize = 150;
 
 /// One connected Studio instance.
 #[derive(Debug, Clone)]
-pub struct Studio {
+pub(crate) struct Studio {
     pub id: String,
     pub name: String,
     pub place: Option<String>,
@@ -36,7 +36,7 @@ pub struct Studio {
 impl Studio {
     /// A readable identity for a log line.
     #[must_use]
-    pub fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         match &self.place {
             Some(place) => format!("{} ({}, place {})", self.name, self.id, place),
             None => format!("{} ({})", self.name, self.id),
@@ -46,7 +46,7 @@ impl Studio {
 
 /// One script in the place.
 #[derive(Debug, Clone)]
-pub struct ScriptRef {
+pub(crate) struct ScriptRef {
     /// The dot-notation path from `GetFullName`, such as `game.ServerScriptService.Shop`.
     pub path: String,
     /// The parent chain, which stays unambiguous when a name contains a dot.
@@ -59,7 +59,7 @@ pub struct ScriptRef {
 impl ScriptRef {
     /// The instance path used by the project model.
     #[must_use]
-    pub fn instance_path(&self) -> String {
+    pub(crate) fn instance_path(&self) -> String {
         if self.parts.is_empty() {
             self.path
                 .strip_prefix("game.")
@@ -74,7 +74,7 @@ impl ScriptRef {
 /// The datamodel a tool call runs against. `Edit` is the saved place; `Server` and
 /// `Client` are the playtest datamodels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Datamodel {
+pub(crate) enum Datamodel {
     Edit,
     Server,
     Client,
@@ -82,7 +82,7 @@ pub enum Datamodel {
 
 impl Datamodel {
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Edit => "Edit",
             Self::Server => "Server",
@@ -93,13 +93,13 @@ impl Datamodel {
 
 /// What Studio says it can analyze right now.
 #[derive(Debug, Clone)]
-pub struct PlaceState {
+pub(crate) struct PlaceState {
     pub datamodel: Datamodel,
     pub mode: Option<String>,
 }
 
 /// List the connected Studio instances.
-pub fn studios(client: &mut Client) -> Result<Vec<Studio>, Error> {
+pub(crate) fn studios(client: &mut Client) -> Result<Vec<Studio>, Error> {
     let result = client.call("list_roblox_studios", json!({}))?;
     if result.is_error {
         return Err(Error::Tool(result.text.trim().to_owned()));
@@ -109,7 +109,7 @@ pub fn studios(client: &mut Client) -> Result<Vec<Studio>, Error> {
 }
 
 /// Pick the requested Studio instance, or the only one connected.
-pub fn select(studios: Vec<Studio>, requested: Option<&str>) -> Result<Studio, Error> {
+pub(crate) fn select(studios: Vec<Studio>, requested: Option<&str>) -> Result<Studio, Error> {
     if let Some(requested) = requested {
         let found = studios
             .into_iter()
@@ -136,7 +136,11 @@ pub fn select(studios: Vec<Studio>, requested: Option<&str>) -> Result<Studio, E
 
 /// Choose the datamodel the scan can use. A place in play mode has no `Edit` datamodel,
 /// so the server datamodel is the next best view of the scripts that run there.
-pub fn state(client: &mut Client, studio: &Studio, supported: bool) -> Result<PlaceState, Error> {
+pub(crate) fn state(
+    client: &mut Client,
+    studio: &Studio,
+    supported: bool,
+) -> Result<PlaceState, Error> {
     if !supported {
         return Ok(PlaceState {
             datamodel: Datamodel::Edit,
@@ -183,7 +187,7 @@ pub fn state(client: &mut Client, studio: &Studio, supported: bool) -> Result<Pl
 }
 
 /// Enumerate every Lua source container in the place.
-pub fn enumerate(
+pub(crate) fn enumerate(
     client: &mut Client,
     studio: &Studio,
     datamodel: Datamodel,
@@ -242,7 +246,7 @@ pub fn enumerate(
 }
 
 /// Read one script's source.
-pub fn read(
+pub(crate) fn read(
     client: &mut Client,
     studio: &Studio,
     script: &ScriptRef,

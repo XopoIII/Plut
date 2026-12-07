@@ -13,7 +13,7 @@ use plut_syntax::{LexedFile, ParsedFile};
 
 /// Analyze every file in the project.
 #[must_use]
-pub fn project(
+pub(crate) fn project(
     project: &Project,
     rules: &[&dyn plut_rules::Rule],
     switches: &BTreeMap<String, String>,

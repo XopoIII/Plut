@@ -28,7 +28,7 @@ struct Handled {
 
 /// Compare the declared events with the handlers in code.
 #[must_use]
-pub fn check(project: &Project, switches: &BTreeMap<String, String>) -> Vec<Finding> {
+pub(crate) fn check(project: &Project, switches: &BTreeMap<String, String>) -> Vec<Finding> {
     let meta = &plut_rules::idl::GB921;
     let enabled = match switches.get(meta.id).map(String::as_str) {
         Some("off") => false,

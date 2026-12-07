@@ -16,7 +16,7 @@ use plut_syntax::ParsedFile;
 
 /// How the caller wants fixes handled.
 #[derive(Debug, Clone, Copy)]
-pub struct Options {
+pub(crate) struct Options {
     /// Write the safe edits. `false` is a dry run.
     pub write: bool,
     /// Allow `Migration` edits in addition to `Safe`.
@@ -25,7 +25,7 @@ pub struct Options {
 
 /// What happened during one root's fix pass.
 #[derive(Debug, Default)]
-pub struct Report {
+pub(crate) struct Report {
     pub applied: usize,
     pub skipped: usize,
     pub messages: Vec<String>,
@@ -34,7 +34,7 @@ pub struct Report {
 
 impl Report {
     /// Print the per-edit lines and the summary.
-    pub fn print(&self) {
+    pub(crate) fn print(&self) {
         for message in &self.messages {
             println!("{message}");
         }
@@ -50,7 +50,11 @@ impl Report {
 type EditsByPath<'a> = BTreeMap<PathBuf, Vec<(&'a Finding, &'a TextEdit)>>;
 
 /// Apply the edits of the findings under one project root.
-pub fn apply_root(root: &Path, findings: &[Finding], options: Options) -> Result<Report, Error> {
+pub(crate) fn apply_root(
+    root: &Path,
+    findings: &[Finding],
+    options: Options,
+) -> Result<Report, Error> {
     let mut report = Report {
         write: options.write,
         ..Report::default()

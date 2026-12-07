@@ -1,5 +1,8 @@
 # Clippy reads the MSRV from Cargo.toml's rust-version, so it is not repeated here.
 
+# Product names that are not dictionary words. ".." keeps the built-in list.
+doc-valid-idents = ["LuneBlox", "Lute", "Luau", "Plut", "Rojo", ".."]
+
 # Complexity thresholds. Lower them only after the current hits are fixed.
 cognitive-complexity-threshold = 15
 excessive-nesting-threshold = 5

@@ -36,6 +36,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports fragile signals in client-side detection code.
+#[derive(Debug)]
 pub struct Gb503;
 
 impl Rule for Gb503 {

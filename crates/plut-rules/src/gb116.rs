@@ -17,6 +17,7 @@ use plut_syntax::LexedFile;
 use crate::gb902::schema::Schema;
 use crate::gb902::{self};
 
+/// The metadata for `GB116`.
 pub static GB116: crate::RuleMeta = crate::RuleMeta {
     id: "GB116",
     name: "unbounded-blink-field-reaches-sink",

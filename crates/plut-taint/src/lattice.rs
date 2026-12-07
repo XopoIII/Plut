@@ -39,7 +39,9 @@ impl Taint {
 /// A taint level plus the tags of the value it describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TaintValue {
+    /// The taint level.
     pub level: Taint,
+    /// What kind of value this is.
     pub tags: Tags,
 }
 

@@ -47,6 +47,7 @@ const SANITIZERS: &[&str] = &[
 
 /// Reports a client-selected server instance that reaches `Destroy`, `Remove` or
 /// `ClearAllChildren` without an ownership condition.
+#[derive(Debug)]
 pub struct Gb118;
 
 impl Rule for Gb118 {

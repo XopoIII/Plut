@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `pcall` called as a statement.
+#[derive(Debug)]
 pub struct Gb403;
 
 impl Rule for Gb403 {

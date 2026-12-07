@@ -25,6 +25,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports client values that set a transform, a velocity or a movement call.
+#[derive(Debug)]
 pub struct Gb109;
 
 impl Rule for Gb109 {

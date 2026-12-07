@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use plut_core::{FileKind, ModelSource, Project, RunContext, SourceFile, is_generated};
 
 /// One script extracted from a place or a Studio scan.
-pub struct VirtualScript {
+pub(crate) struct VirtualScript {
     pub instance_path: String,
     pub class: String,
     pub source: String,
@@ -21,13 +21,13 @@ pub struct VirtualScript {
 }
 
 /// A virtual project and the temporary directory that backs it.
-pub struct Place {
+pub(crate) struct Place {
     pub project: Project,
     _temp: Temp,
 }
 
 /// Write the scripts to a temporary tree and map them onto a `Project`.
-pub fn build(scripts: Vec<VirtualScript>, model: ModelSource) -> std::io::Result<Place> {
+pub(crate) fn build(scripts: Vec<VirtualScript>, model: ModelSource) -> std::io::Result<Place> {
     let temp = Temp::new()?;
     let mut ordered = scripts;
     ordered.sort_by(|left, right| left.instance_path.cmp(&right.instance_path));

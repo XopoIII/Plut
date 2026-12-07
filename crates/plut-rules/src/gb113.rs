@@ -34,6 +34,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports read-yield-write races in one handler.
+#[derive(Debug)]
 pub struct Gb113;
 
 impl Rule for Gb113 {

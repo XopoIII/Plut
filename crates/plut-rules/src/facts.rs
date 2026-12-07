@@ -18,7 +18,9 @@ use serde::Serialize;
 /// A byte range in the analyzed source. `finish` is exclusive.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct FactSpan {
+    /// The first byte, inclusive.
     pub start: usize,
+    /// The last byte, exclusive.
     pub finish: usize,
 }
 
@@ -34,8 +36,11 @@ impl From<Span> for FactSpan {
 /// One server handler.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct HandlerFact {
+    /// The 1-based line.
     pub line: usize,
+    /// The 1-based column.
     pub column: usize,
+    /// The handler's byte range.
     pub span: FactSpan,
     /// Parameter names after the player: these are client-controlled.
     pub params: Vec<String>,
@@ -46,10 +51,13 @@ pub struct HandlerFact {
 /// One binding that is tainted at a statement, or a tainted handler parameter.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BindingFact {
+    /// The binding name.
     pub name: String,
+    /// The binding's byte range.
     pub span: FactSpan,
     /// `clean`, `maybe` or `tainted`.
     pub level: String,
+    /// The taint tags, such as `client` or `string`.
     pub tags: Vec<String>,
     /// Index into [`TaintFacts::handlers`], when the fact belongs to a handler.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,7 +67,9 @@ pub struct BindingFact {
 /// All taint facts for one file.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TaintFacts {
+    /// Every server handler in the file.
     pub handlers: Vec<HandlerFact>,
+    /// Every tainted binding.
     pub bindings: Vec<BindingFact>,
 }
 

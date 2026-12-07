@@ -22,7 +22,7 @@ use crate::virtual_project::{self, VirtualScript};
 
 /// Arguments for `plut place`.
 #[derive(Debug, ClapArgs)]
-pub struct Args {
+pub(crate) struct Args {
     /// Place or model file: `.rbxl`, `.rbxlx`, `.rbxm` or `.rbxmx`.
     #[arg(value_name = "FILE")]
     pub file: PathBuf,
@@ -50,14 +50,14 @@ pub struct Args {
 
 /// Scripts that were found but not analyzed, and why.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct Skipped {
+pub(crate) struct Skipped {
     pub without_source: usize,
     pub disabled: usize,
 }
 
 /// What can go wrong while reading a place.
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
+pub(crate) enum Error {
     #[error("could not read {path}: {source}")]
     Read {
         path: PathBuf,
@@ -75,7 +75,7 @@ pub enum Error {
 }
 
 /// Run `plut place`.
-pub fn run(args: &Args) -> Result<ExitCode, Error> {
+pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     let started = std::time::Instant::now();
     let (scripts, skipped) = read(&args.file)?;
 
@@ -154,7 +154,7 @@ pub fn run(args: &Args) -> Result<ExitCode, Error> {
 }
 
 /// Read every script with a `Source` property from a place or model file.
-pub fn read(path: &Path) -> Result<(Vec<VirtualScript>, Skipped), Error> {
+pub(crate) fn read(path: &Path) -> Result<(Vec<VirtualScript>, Skipped), Error> {
     let file = File::open(path).map_err(|source| Error::Read {
         path: path.to_path_buf(),
         source,

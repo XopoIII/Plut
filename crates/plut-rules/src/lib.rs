@@ -3,6 +3,7 @@
 
 pub mod blinknet;
 pub mod category;
+mod context;
 pub mod facts;
 mod flow;
 pub mod gb101;
@@ -58,9 +59,10 @@ pub mod secrets;
 mod sink;
 pub mod tokens;
 
-use plut_core::{Finding, Namespace, RunContext, Severity, SourceFile, Span};
+use plut_core::{Finding, Namespace, Severity, SourceFile, Span};
 use plut_syntax::ParsedFile;
 
+pub use context::ContextMask;
 pub use plut_core::TargetMask;
 pub use sink::{is_modeled_sink, is_modeled_sink_with};
 
@@ -157,46 +159,14 @@ pub fn semantics_for_config(
     Some(summary)
 }
 
-/// The set of run contexts a rule applies to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ContextMask(u8);
-
-impl ContextMask {
-    pub const SERVER: Self = Self(0b0001);
-    pub const CLIENT: Self = Self(0b0010);
-    pub const SHARED: Self = Self(0b0100);
-    pub const UNKNOWN: Self = Self(0b1000);
-    /// Shared or unresolved: a rule that is meaningful wherever the code might ship.
-    pub const ALL: Self = Self(0b1111);
-
-    /// Shared and nothing else. A rule that claims "this module ships to clients" must not
-    /// fire when the project model could not say where the file runs.
-    pub const SHARED_ONLY: Self = Self(0b0100);
-
-    /// Combine two masks.
-    #[must_use]
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    /// Whether a rule applies in this context.
-    #[must_use]
-    pub const fn contains(self, context: RunContext) -> bool {
-        let bit = match context {
-            RunContext::Server => 0b0001,
-            RunContext::Client => 0b0010,
-            RunContext::Shared => 0b0100,
-            RunContext::Unknown => 0b1000,
-        };
-        self.0 & bit != 0
-    }
-}
-
 /// Static description of a rule, used for config, SARIF and the generated docs.
 #[derive(Debug, Clone, Copy)]
 pub struct RuleMeta {
+    /// The rule id, such as `GB201`.
     pub id: &'static str,
+    /// The kebab-case rule name.
     pub name: &'static str,
+    /// The default severity.
     pub severity: Severity,
     /// How strongly the rule believes a finding is a real issue.
     pub confidence: plut_core::Confidence,
@@ -204,6 +174,7 @@ pub struct RuleMeta {
     pub cwe: Option<u32>,
     /// The runtimes this rule applies to.
     pub targets: TargetMask,
+    /// The run contexts the rule applies to.
     pub contexts: ContextMask,
     /// One sentence, the same in the terminal and in the docs.
     pub summary: &'static str,
@@ -215,7 +186,9 @@ pub struct RuleMeta {
 /// Everything a rule is allowed to see.
 #[derive(Debug)]
 pub struct FileCtx<'a> {
+    /// The file being analyzed.
     pub file: &'a SourceFile,
+    /// The parsed file.
     pub parsed: &'a ParsedFile,
     /// Direct dependencies of the project, used by the ecosystem rules.
     pub dependencies: &'a [plut_core::Dependency],
@@ -223,7 +196,9 @@ pub struct FileCtx<'a> {
 
 /// One rule.
 pub trait Rule: Sync {
+    /// The rule's static description.
     fn meta(&self) -> &'static RuleMeta;
+    /// Check one file.
     fn check(&self, ctx: &FileCtx<'_>) -> Vec<Finding>;
 
     /// Run the rule with the project semantics. Rules that do not use them keep the

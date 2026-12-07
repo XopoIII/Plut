@@ -13,7 +13,7 @@ use plut_syntax::blink::{self, Data, Field, Idl};
 
 /// One client event, with the shape of its `Data` payload.
 #[derive(Debug, Clone)]
-pub struct EventSchema {
+pub(crate) struct EventSchema {
     pub path: PathBuf,
     pub line: usize,
     pub shape: Shape,
@@ -24,20 +24,20 @@ pub struct EventSchema {
 impl EventSchema {
     /// The declared type of one field.
     #[must_use]
-    pub fn field_type(&self, field: &str) -> Option<&str> {
+    pub(crate) fn field_type(&self, field: &str) -> Option<&str> {
         self.fields.get(field).map(String::as_str)
     }
 
     /// Whether the field has no declared range or length bound.
     #[must_use]
-    pub fn is_unbounded(&self, field: &str) -> bool {
+    pub(crate) fn is_unbounded(&self, field: &str) -> bool {
         self.field_type(field).is_some_and(is_unbounded_type)
     }
 }
 
 /// The values a handler receives from an event.
 #[derive(Debug, Clone)]
-pub enum Shape {
+pub(crate) enum Shape {
     /// One value without named fields, such as `Data: u16`.
     Value,
     /// A type pack: one value per element, in declaration order.
@@ -48,14 +48,14 @@ pub enum Shape {
 
 /// Every `From: Client` event in the project, by its last name segment.
 #[derive(Debug, Default)]
-pub struct Schema {
+pub(crate) struct Schema {
     events: BTreeMap<String, EventSchema>,
 }
 
 impl Schema {
     /// Read every `.blink` file in the project.
     #[must_use]
-    pub fn load(project: &Project) -> Self {
+    pub(crate) fn load(project: &Project) -> Self {
         let mut events = BTreeMap::new();
 
         for file in &project.files {
@@ -73,13 +73,13 @@ impl Schema {
 
     /// The declaration for an event name.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&EventSchema> {
+    pub(crate) fn get(&self, name: &str) -> Option<&EventSchema> {
         self.events.get(name)
     }
 
     /// Whether any client event was declared.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.events.is_empty()
     }
 }
@@ -144,7 +144,7 @@ fn field_types(fields: &[Field]) -> BTreeMap<String, String> {
 /// are unbounded unless the declaration adds `(...)`. An open range (`0..` or
 /// `..100`) is still unbounded.
 #[must_use]
-pub fn is_unbounded_type(ty: &str) -> bool {
+pub(crate) fn is_unbounded_type(ty: &str) -> bool {
     let ty = ty.trim().trim_end_matches('?');
     let ty = ty.split('[').next().unwrap_or(ty);
     let (base, range) = ty.split_once('(').map_or((ty, None), |(base, range)| {

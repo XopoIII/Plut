@@ -35,6 +35,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports secrets in a telemetry call.
+#[derive(Debug)]
 pub struct Gb904;
 
 impl Rule for Gb904 {

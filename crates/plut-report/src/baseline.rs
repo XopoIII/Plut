@@ -13,14 +13,18 @@ pub const VERSION: u32 = 2;
 /// A baseline document.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Baseline {
+    /// The schema version of this document.
     pub version: u32,
+    /// The frozen findings.
     pub findings: Vec<Entry>,
 }
 
 /// One frozen finding.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Entry {
+    /// The rule id.
     pub rule: String,
+    /// The file path, relative to the project root.
     pub path: String,
     /// The normalized source line the finding sat on. Absent in a v1 baseline, which
     /// falls back to the span fingerprint.

@@ -37,6 +37,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports name-based authorization around a privileged call.
+#[derive(Debug)]
 pub struct Gb106;
 
 impl Rule for Gb106 {

@@ -31,6 +31,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports unbounded client strings and tables at a narrow sink set.
+#[derive(Debug)]
 pub struct Gb114;
 
 impl Rule for Gb114 {

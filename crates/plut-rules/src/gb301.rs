@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports credential-shaped string literals in client and shared code.
+#[derive(Debug)]
 pub struct Gb301;
 
 impl Rule for Gb301 {

@@ -1,7 +1,7 @@
 # Rust strictness plan
 
 Status: research verified on 2026-12-07 against the installed toolchain and the
-official documentation. Stages 0-2 are applied; stage 3 is a proposal.
+official documentation. All stages are applied.
 
 Toolchain used for verification:
 
@@ -205,6 +205,20 @@ Applied on 2026-12-07:
 - Do not enable `nursery` as a group: it is unstable and this project tracks
   stable. Cherry-pick individual lints instead.
 - External metrics (`rust-code-analysis`, `debtmap`) as a report, not as a gate.
+
+Applied on 2026-12-07:
+
+- `unreachable_pub`: 59 unreachable `pub` items became `pub(crate)`.
+- `missing_debug_implementations`: every flagged type derives `Debug` (46).
+- `missing_docs`: enabled; all 231 public items (modules, structs, fields,
+  variants, constants and methods) are documented. `plut-rules/src/lib.rs`
+  reached the 500-line cap, so `ContextMask` moved to `context.rs`.
+- `large_stack_frames` is enabled on its own, not through `nursery`; it has no
+  hits at the default threshold. `large_stack_arrays` already comes from
+  `pedantic`.
+- The built-in `plut metrics` command already reports cyclomatic and cognitive
+  complexity, Halstead numbers and the maintainability index. External
+  analyzers stay optional: `mete` is 0.1.x, and a new dependency is a decision.
 
 ## 4. Do not do
 

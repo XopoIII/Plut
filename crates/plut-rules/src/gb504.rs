@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `script.Parent = nil` and `getfenv().script = nil`.
+#[derive(Debug)]
 pub struct Gb504;
 
 impl Rule for Gb504 {

@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `InvokeClient` calls in server code.
+#[derive(Debug)]
 pub struct Gb102;
 
 impl Rule for Gb102 {

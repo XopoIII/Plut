@@ -25,6 +25,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports requests to `http://` URLs.
+#[derive(Debug)]
 pub struct Gb304;
 
 impl Rule for Gb304 {

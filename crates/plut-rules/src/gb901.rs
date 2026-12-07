@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports direct `DataStoreService` use in a project that depends on `KeepBlox`.
+#[derive(Debug)]
 pub struct Gb901;
 
 impl Rule for Gb901 {

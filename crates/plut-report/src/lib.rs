@@ -15,10 +15,15 @@ use plut_core::{Finding, Severity};
 /// The output format selected on the command line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
+    /// Plain text for a terminal.
     Human,
+    /// Machine-readable JSON.
     Json,
+    /// SARIF 2.1.0 for code scanning.
     Sarif,
+    /// A Markdown table for a pull request.
     Markdown,
+    /// A one-line badge.
     Badge,
 }
 
@@ -39,9 +44,13 @@ impl Format {
 /// Counts for the summary line.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Tally {
+    /// Files that were analyzed.
     pub files: usize,
+    /// Findings at error severity.
     pub errors: usize,
+    /// Findings at warning severity.
     pub warnings: usize,
+    /// Findings at info severity.
     pub info: usize,
     /// Findings suppressed by the baseline. Reported, never hidden.
     pub baselined: usize,

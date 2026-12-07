@@ -19,7 +19,7 @@ use plut_taint::{
 
 /// Arguments for `plut trace`.
 #[derive(Debug, ClapArgs)]
-pub struct Args {
+pub(crate) struct Args {
     /// Files or directories to trace. Defaults to the current directory.
     #[arg(value_name = "PATH")]
     pub paths: Vec<PathBuf>,
@@ -34,7 +34,7 @@ pub struct Args {
 }
 
 /// Print the taint engine's view of every handler in the project.
-pub fn run(args: &Args) -> Result<(), plut_core::Error> {
+pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
     let paths = if args.paths.is_empty() {
         vec![PathBuf::from(".")]
     } else {

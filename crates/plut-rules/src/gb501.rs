@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `Kick` calls in code that runs on a client.
+#[derive(Debug)]
 pub struct Gb501;
 
 impl Rule for Gb501 {

@@ -34,6 +34,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports character properties used as server-side conditions.
+#[derive(Debug)]
 pub struct Gb115;
 
 impl Rule for Gb115 {

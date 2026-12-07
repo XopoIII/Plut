@@ -37,7 +37,7 @@ struct Suppressions {
 /// Remove findings suppressed by a comment in their file. Returns the suppressed findings so
 /// `--show-suppressed` can print them.
 #[must_use]
-pub fn apply(root: &Path, findings: &mut Vec<Finding>) -> Vec<Finding> {
+pub(crate) fn apply(root: &Path, findings: &mut Vec<Finding>) -> Vec<Finding> {
     if findings.is_empty() {
         return Vec::new();
     }

@@ -6,6 +6,7 @@ use plut_syntax::full_moon::tokenizer::{Symbol, Token, TokenType};
 use plut_syntax::{LexedFile, ParsedFile, Structural};
 
 /// The code tokens of a file, with whitespace and comments removed.
+#[derive(Debug)]
 pub struct Significant<'a> {
     tokens: Vec<&'a Token>,
     structural: Vec<bool>,

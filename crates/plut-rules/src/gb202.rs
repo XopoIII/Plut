@@ -22,6 +22,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `require` calls whose id is built at runtime.
+#[derive(Debug)]
 pub struct Gb202;
 
 impl Rule for Gb202 {

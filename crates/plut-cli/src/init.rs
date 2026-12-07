@@ -6,14 +6,14 @@ use clap::Args as ClapArgs;
 
 /// Arguments for `plut init`.
 #[derive(Debug, ClapArgs)]
-pub struct Args {
+pub(crate) struct Args {
     /// Project directory. Defaults to the current directory.
     #[arg(value_name = "PATH", default_value = ".")]
     pub path: PathBuf,
 }
 
 /// Create `plut.toml` and `.plut/rules` when they do not exist.
-pub fn run(args: &Args) -> Result<(), plut_core::Error> {
+pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
     let root = std::fs::canonicalize(&args.path)
         .map_err(|_| plut_core::Error::NotFound(args.path.clone()))?;
     let config = root.join("plut.toml");

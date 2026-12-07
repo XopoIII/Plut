@@ -30,7 +30,9 @@ use crate::tags::Tags;
 /// One handler body and the client-controlled parameters after `player`.
 #[derive(Debug, Clone)]
 pub struct Handler {
+    /// The parameters the client can control.
     pub params: Vec<String>,
+    /// The handler body.
     pub body: FunctionBody,
     /// The player parameter, which the engine injects and the client cannot choose.
     pub player: Option<String>,
@@ -86,7 +88,12 @@ pub enum HandlerTarget {
     Path(Vec<String>),
     /// `require(script.Handlers).onValue`: the call start identifies the inline
     /// `require`, and `field` is the function on the module.
-    Required { call: usize, field: String },
+    Required {
+        /// The start offset of the inline `require`.
+        call: usize,
+        /// The function on the required module.
+        field: String,
+    },
 }
 
 impl std::fmt::Display for HandlerTarget {

@@ -24,6 +24,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `Instance.new` calls whose class is not a literal.
+#[derive(Debug)]
 pub struct Gb108;
 
 impl Rule for Gb108 {

@@ -1,3 +1,5 @@
+//! Where a script runs.
+
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -7,9 +9,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RunContext {
+    /// Runs on the server.
     Server,
+    /// Runs on the client.
     Client,
+    /// Runs on both sides.
     Shared,
+    /// The project model does not say.
     Unknown,
 }
 

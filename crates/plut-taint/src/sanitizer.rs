@@ -112,7 +112,9 @@ impl BitAnd for SanitizerSet {
 /// One sanitizer applied to one binding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SanitizerFact {
+    /// The binding the sanitizer applies to.
     pub binding: Binding,
+    /// The sanitizer that was applied.
     pub sanitizer: Sanitizer,
 }
 
@@ -129,23 +131,32 @@ impl SanitizerFact {
 pub enum SanitizerUse {
     /// The result of a call is sanitized: `local safe = sanitize(input)`.
     FlowThrough {
+        /// The value before the call.
         input: Binding,
+        /// The value the call returns.
         output: Binding,
+        /// The sanitizer that was applied.
         sanitizer: Sanitizer,
     },
     /// The check is true on the branch that follows.
     IfTrue {
+        /// The checked binding.
         binding: Binding,
+        /// The sanitizer that was applied.
         sanitizer: Sanitizer,
     },
     /// The check is false after a guard clause.
     IfFalse {
+        /// The checked binding.
         binding: Binding,
+        /// The sanitizer that was applied.
         sanitizer: Sanitizer,
     },
     /// The call sanitizes its argument by side effect.
     SideEffect {
+        /// The binding the call sanitized.
         binding: Binding,
+        /// The sanitizer that was applied.
         sanitizer: Sanitizer,
     },
 }

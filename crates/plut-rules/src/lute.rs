@@ -57,6 +57,8 @@ macro_rules! rule {
         $kind:expr,
         $runtime:expr
     ) => {
+        #[derive(Debug)]
+        #[doc = $summary]
         pub struct $name;
 
         impl Rule for $name {

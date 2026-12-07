@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `loadstring` calls whose argument is not a string literal.
+#[derive(Debug)]
 pub struct Gb201;
 
 impl Rule for Gb201 {

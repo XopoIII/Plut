@@ -20,7 +20,7 @@ use super::Error;
 const PROTOCOL: &str = "2025-06-18";
 
 /// A live connection to the Studio MCP server.
-pub struct Client {
+pub(crate) struct Client {
     child: Option<Child>,
     writer: Option<Box<dyn Write + Send>>,
     messages: Receiver<Value>,
@@ -30,7 +30,7 @@ pub struct Client {
 }
 
 /// One tool result, with both representations a server may use.
-pub struct ToolResult {
+pub(crate) struct ToolResult {
     pub text: String,
     pub structured: Option<Value>,
     pub is_error: bool,
@@ -40,7 +40,7 @@ impl ToolResult {
     /// The result as JSON: the structured form when present, the text when it parses,
     /// and the raw text otherwise.
     #[must_use]
-    pub fn json(&self) -> Value {
+    pub(crate) fn json(&self) -> Value {
         if let Some(value) = &self.structured {
             return value.clone();
         }
@@ -51,7 +51,7 @@ impl ToolResult {
 
 impl Client {
     /// Start the Studio MCP server and speak to it over stdio.
-    pub fn spawn(path: &Path, timeout: Duration) -> Result<Self, Error> {
+    pub(crate) fn spawn(path: &Path, timeout: Duration) -> Result<Self, Error> {
         let mut command = command_for(path);
         command
             .arg("--stdio")
@@ -85,7 +85,7 @@ impl Client {
 
     /// Build a client over arbitrary streams. Used by the protocol tests.
     #[cfg(test)]
-    pub fn from_parts(
+    pub(crate) fn from_parts(
         reader: Box<dyn BufRead + Send>,
         writer: Box<dyn Write + Send>,
         timeout: Duration,
@@ -103,7 +103,7 @@ impl Client {
     }
 
     /// Perform the MCP handshake.
-    pub fn initialize(&mut self, version: &str) -> Result<(), Error> {
+    pub(crate) fn initialize(&mut self, version: &str) -> Result<(), Error> {
         self.request(
             "initialize",
             json!({
@@ -117,7 +117,7 @@ impl Client {
 
     /// List the tools the server currently exposes. The list is empty until a Studio
     /// instance with the MCP server enabled is connected.
-    pub fn tools(&mut self) -> Result<Vec<Value>, Error> {
+    pub(crate) fn tools(&mut self) -> Result<Vec<Value>, Error> {
         let result = self.request("tools/list", json!({}))?;
 
         Ok(result
@@ -128,7 +128,7 @@ impl Client {
     }
 
     /// List tools, retrying briefly while the proxy waits for Studio to push them.
-    pub fn tools_with_retry(&mut self, attempts: u32) -> Result<Vec<Value>, Error> {
+    pub(crate) fn tools_with_retry(&mut self, attempts: u32) -> Result<Vec<Value>, Error> {
         for attempt in 0..attempts {
             let tools = self.tools()?;
             if !tools.is_empty() {
@@ -143,7 +143,7 @@ impl Client {
     }
 
     /// Call one tool and return its content.
-    pub fn call(&mut self, name: &str, arguments: Value) -> Result<ToolResult, Error> {
+    pub(crate) fn call(&mut self, name: &str, arguments: Value) -> Result<ToolResult, Error> {
         let result = self.request(
             "tools/call",
             json!({ "name": name, "arguments": arguments }),

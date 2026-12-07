@@ -50,7 +50,9 @@ pub static GB921: RuleMeta = RuleMeta {
 };
 
 /// One rule over an IDL file.
+#[derive(Debug)]
 pub struct IdlRule {
+    /// The rule's static description.
     pub meta: &'static RuleMeta,
 }
 

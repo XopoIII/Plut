@@ -1,3 +1,5 @@
+//! Filesystem discovery for a project tree.
+
 use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSet, GlobSetBuilder};
@@ -7,7 +9,9 @@ use crate::{Config, Error};
 /// A source file discovered on disk, before it is mapped onto the project model.
 #[derive(Debug, Clone)]
 pub struct FileRef {
+    /// The file's path on disk.
     pub absolute: PathBuf,
+    /// The path relative to the project root.
     pub relative: PathBuf,
 }
 

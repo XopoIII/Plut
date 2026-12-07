@@ -19,7 +19,7 @@ use plut_syntax::ParsedFile;
 use serde_json::{Value, json};
 
 /// Serve LSP on stdin and stdout until `exit` or EOF.
-pub fn serve() -> std::process::ExitCode {
+pub(crate) fn serve() -> std::process::ExitCode {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut reader = BufReader::new(stdin.lock());

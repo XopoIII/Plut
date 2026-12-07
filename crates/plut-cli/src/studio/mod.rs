@@ -24,7 +24,7 @@ use client::Client;
 
 /// Arguments for `plut studio`.
 #[derive(Debug, ClapArgs)]
-pub struct Args {
+pub(crate) struct Args {
     /// Path to the Roblox Studio MCP server.
     #[arg(long, value_name = "FILE")]
     pub server: Option<PathBuf>,
@@ -60,7 +60,7 @@ pub struct Args {
 
 /// What can go wrong while talking to Studio.
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
+pub(crate) enum Error {
     #[error("could not start the Roblox Studio MCP server at {path}: {source}")]
     Spawn {
         path: PathBuf,
@@ -111,7 +111,7 @@ pub enum Error {
 }
 
 /// Run `plut studio`.
-pub fn run(args: &Args) -> Result<ExitCode, Error> {
+pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     let started = Instant::now();
     let (mut client, studio, state) = connect(args)?;
     let (sources, failures, discovered) = read_scripts(&mut client, &studio, &state, args)?;

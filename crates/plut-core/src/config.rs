@@ -1,3 +1,5 @@
+//! Project configuration from `plut.toml`.
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -17,7 +19,9 @@ pub use run::{DEFAULT_EXCLUDES, RunConfig};
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// How the project model is obtained.
     pub project: ProjectConfig,
+    /// Which files are analyzed and how they are excluded.
     pub run: RunConfig,
     /// Custom Luau rules and the runtime that executes them.
     pub custom: CustomConfig,
@@ -44,7 +48,9 @@ pub struct TraceConfig {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SemanticsConfig {
+    /// Overrides for the LuneBlox runtime.
     pub luneblox: RuntimeSemantics,
+    /// Overrides for the Lute runtime.
     pub lute: RuntimeSemantics,
 }
 
@@ -73,6 +79,7 @@ pub struct RuntimeSemantics {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct RuleOptions {
+    /// Options for the vehicle-remote rule.
     #[serde(rename = "GB117", alias = "gb117")]
     pub gb117: Gb117Options,
 }
@@ -128,9 +135,12 @@ impl Default for CustomConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Model {
+    /// Infer the model from the project files.
     #[default]
     Auto,
+    /// Always use a Rojo sourcemap.
     Rojo,
+    /// Treat the tree as plain Luau.
     Plain,
 }
 
@@ -150,9 +160,13 @@ impl Model {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Target {
+    /// Roblox Luau.
     Roblox,
+    /// Lute.
     Lute,
+    /// LuneBlox.
     Luneblox,
+    /// Plain Luau with no runtime extensions.
     Bare,
 }
 
@@ -174,10 +188,15 @@ impl Target {
 pub struct TargetMask(u8);
 
 impl TargetMask {
+    /// The Roblox runtime.
     pub const ROBLOX: Self = Self(0b0001);
+    /// The Lute runtime.
     pub const LUTE: Self = Self(0b0010);
+    /// The LuneBlox runtime.
     pub const LUNEBLOX: Self = Self(0b0100);
+    /// Plain Luau with no runtime extensions.
     pub const BARE: Self = Self(0b1000);
+    /// Every runtime.
     pub const ANY: Self = Self(0b1111);
 
     /// Build a mask from a list of targets.
@@ -242,8 +261,10 @@ impl TargetMask {
 /// `auto` or an explicit list of targets.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum TargetsConfig {
+    /// Follow the project model.
     #[default]
     Auto,
+    /// Only these targets.
     List(Vec<Target>),
 }
 

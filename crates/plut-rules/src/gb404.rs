@@ -23,6 +23,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `FindFirstChild(...)` results that are used immediately.
+#[derive(Debug)]
 pub struct Gb404;
 
 impl Rule for Gb404 {

@@ -25,6 +25,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `while true do` blocks with no yield inside.
+#[derive(Debug)]
 pub struct Gb402;
 
 impl Rule for Gb402 {

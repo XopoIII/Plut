@@ -11,12 +11,16 @@ use crate::Error;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
+    /// The instance name.
     #[serde(default)]
     pub name: String,
+    /// The Roblox class name.
     #[serde(default)]
     pub class_name: String,
+    /// Files that define this instance.
     #[serde(default)]
     pub file_paths: Vec<PathBuf>,
+    /// Child instances.
     #[serde(default)]
     pub children: Vec<Node>,
 }
@@ -24,8 +28,11 @@ pub struct Node {
 /// A flattened sourcemap node: an instance path, its class, and the files that define it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instance {
+    /// The full instance path.
     pub path: String,
+    /// The Roblox class name.
     pub class_name: String,
+    /// Files that define this instance.
     pub file_paths: Vec<PathBuf>,
 }
 

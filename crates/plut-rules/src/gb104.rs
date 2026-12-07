@@ -35,6 +35,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports keyed `DataStore` calls that use an instance name.
+#[derive(Debug)]
 pub struct Gb104;
 
 impl Rule for Gb104 {

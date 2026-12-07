@@ -25,6 +25,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports client values that set Humanoid properties.
+#[derive(Debug)]
 pub struct Gb105;
 
 impl Rule for Gb105 {

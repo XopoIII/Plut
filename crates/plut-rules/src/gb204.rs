@@ -25,6 +25,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports calls to `getfenv` and `setfenv`.
+#[derive(Debug)]
 pub struct Gb204;
 
 impl Rule for Gb204 {

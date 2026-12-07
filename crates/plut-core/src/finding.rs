@@ -1,3 +1,5 @@
+//! Findings and their severity, confidence and locations.
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -8,9 +10,12 @@ use crate::config::Target;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
+    /// Informational, never fails a run.
     #[default]
     Info,
+    /// A likely issue.
     Warning,
+    /// A definite issue.
     Error,
 }
 
@@ -30,9 +35,12 @@ impl Severity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Confidence {
+    /// The rule may be guessing.
     Low,
+    /// The rule has solid evidence.
     #[default]
     Medium,
+    /// The rule is certain.
     High,
 }
 
@@ -79,7 +87,9 @@ impl Namespace {
 /// A byte range in a source file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct Span {
+    /// The first byte, inclusive.
     pub start: usize,
+    /// The last byte, exclusive.
     pub end: usize,
 }
 
@@ -102,6 +112,7 @@ pub struct Finding {
     /// The runtimes this finding applies to.
     #[serde(default)]
     pub targets: Vec<Target>,
+    /// How loud the finding is.
     pub severity: Severity,
     /// Path relative to the project root.
     pub path: PathBuf,
@@ -109,7 +120,9 @@ pub struct Finding {
     pub line: usize,
     /// 1-based column of `span.start`. Zero when the finding is about the file as a whole.
     pub column: usize,
+    /// The byte range in the source file.
     pub span: Span,
+    /// What the rule saw, in one sentence.
     pub message: String,
     /// How strongly the rule believes the finding.
     #[serde(default)]
@@ -117,6 +130,7 @@ pub struct Finding {
     /// The CWE this finding belongs to, when one applies.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwe: Option<u32>,
+    /// Extra context for the reader.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
     /// Exploit scenario, for reviewers and agents.
@@ -156,8 +170,11 @@ pub enum FixSafety {
 /// A byte-range replacement suggested by a rule.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TextEdit {
+    /// The first byte to replace, inclusive.
     pub start: usize,
+    /// The last byte to replace, exclusive.
     pub end: usize,
+    /// The text that replaces the range.
     pub replacement: String,
 }
 

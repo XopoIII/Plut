@@ -15,37 +15,50 @@ pub use parse::parse;
 /// One IDL file.
 #[derive(Debug, Default)]
 pub struct Idl {
+    /// Every `option` line.
     pub options: Vec<Option_>,
+    /// Every declared event.
     pub events: Vec<Event>,
+    /// Every declared struct.
     pub structs: Vec<Struct>,
 }
 
 /// One `option Name = value` line.
 #[derive(Debug)]
 pub struct Option_ {
+    /// The option name.
     pub name: String,
+    /// The option value.
     pub value: String,
+    /// The 1-based source line.
     pub line: usize,
 }
 
 /// One declared event.
 #[derive(Debug)]
 pub struct Event {
+    /// The event name.
     pub name: String,
     /// The scopes around the declaration, outermost first.
     pub scope: Vec<String>,
+    /// The 1-based source line.
     pub line: usize,
+    /// `Key: value` fields from the event header and body.
     pub fields: Vec<(String, String)>,
+    /// The type carried by the `Data` field.
     pub data: Data,
 }
 
 /// One declared struct.
 #[derive(Debug)]
 pub struct Struct {
+    /// The struct name.
     pub name: String,
     /// The scopes around the declaration, outermost first.
     pub scope: Vec<String>,
+    /// The 1-based source line.
     pub line: usize,
+    /// The declared fields.
     pub fields: Vec<Field>,
 }
 
@@ -79,7 +92,9 @@ impl Data {
 pub struct Field {
     /// The declared name. A type pack may leave an element unnamed.
     pub name: Option<String>,
+    /// The declared type.
     pub ty: String,
+    /// The 1-based source line.
     pub line: usize,
 }
 

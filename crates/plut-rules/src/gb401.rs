@@ -29,6 +29,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports a file that connects without any visible cleanup.
+#[derive(Debug)]
 pub struct Gb401;
 
 impl Rule for Gb401 {

@@ -18,7 +18,9 @@ use bounds::bounded_on_both_sides;
 /// The facts that hold on the two outcomes of a condition.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ConditionFacts {
+    /// The facts that hold when the condition is true.
     pub when_true: Vec<SanitizerFact>,
+    /// The facts that hold when the condition is false.
     pub when_false: Vec<SanitizerFact>,
 }
 
@@ -362,6 +364,7 @@ fn method_argument(
     None
 }
 
+/// The dotted path of a call, such as `fs.read`.
 pub fn call_path(call: &plut_syntax::full_moon::ast::FunctionCall) -> Vec<String> {
     let mut path = match call.prefix() {
         Prefix::Name(token) => vec![token.token().to_string()],

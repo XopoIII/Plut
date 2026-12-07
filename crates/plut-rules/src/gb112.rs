@@ -34,6 +34,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports expensive handler work with no cooldown guard before it.
+#[derive(Debug)]
 pub struct Gb112;
 
 impl Rule for Gb112 {

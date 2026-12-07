@@ -26,11 +26,17 @@ pub use mi::MiRank;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Rank {
+    /// 0-5.
     A,
+    /// 6-10.
     B,
+    /// 11-20.
     C,
+    /// 21-30.
     D,
+    /// 31-40.
     E,
+    /// 41 and above.
     F,
 }
 
@@ -65,15 +71,20 @@ impl Rank {
 /// One function in the report.
 #[derive(Debug, Clone, Serialize)]
 pub struct FunctionMetrics {
+    /// The function name.
     pub name: String,
+    /// The 1-based line it starts on.
     pub line: usize,
+    /// Cyclomatic complexity.
     pub complexity: usize,
+    /// The complexity rank.
     pub rank: Rank,
 }
 
 /// One file in the report.
 #[derive(Debug, Clone, Serialize)]
 pub struct FileMetrics {
+    /// The file path.
     pub path: PathBuf,
     /// Every line.
     pub loc: usize,
@@ -87,38 +98,56 @@ pub struct FileMetrics {
     pub lloc: usize,
     /// Radon's normalized maintainability index.
     pub mi: f64,
+    /// The maintainability rank.
     pub mi_rank: MiRank,
+    /// The Halstead numbers for the file.
     pub halstead: Halstead,
+    /// Every function in the file.
     pub functions: Vec<FunctionMetrics>,
 }
 
 /// A file that was not measured.
 #[derive(Debug, Clone, Serialize)]
 pub struct Skipped {
+    /// The file that was not measured.
     pub path: PathBuf,
+    /// Why it was skipped.
     pub reason: String,
 }
 
 /// The whole report.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Report {
+    /// Every measured file.
     pub files: Vec<FileMetrics>,
+    /// Files that could not be measured.
     pub skipped: Vec<Skipped>,
+    /// Files ranked for review.
     pub hotspots: Vec<Hotspot>,
 }
 
 /// Project totals.
 #[derive(Debug, Clone, Serialize)]
 pub struct Summary {
+    /// Number of measured files.
     pub files: usize,
+    /// Number of functions.
     pub functions: usize,
+    /// Total lines.
     pub loc: usize,
+    /// Total source lines.
     pub sloc: usize,
+    /// Total comment lines.
     pub comments: usize,
+    /// Total blank lines.
     pub blank: usize,
+    /// Total logical lines.
     pub lloc: usize,
+    /// The highest function complexity.
     pub max_complexity: usize,
+    /// The mean function complexity.
     pub average_complexity: f64,
+    /// The worst rank among the functions.
     pub worst_rank: Option<Rank>,
 }
 

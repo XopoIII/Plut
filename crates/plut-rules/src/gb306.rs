@@ -24,6 +24,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `GetService` calls whose name is not a literal.
+#[derive(Debug)]
 pub struct Gb306;
 
 impl Rule for Gb306 {

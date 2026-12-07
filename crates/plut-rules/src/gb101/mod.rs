@@ -26,6 +26,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports client values that reach authoritative state inside one handler.
+#[derive(Debug)]
 pub struct Gb101;
 
 impl Rule for Gb101 {

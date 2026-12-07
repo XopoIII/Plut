@@ -27,6 +27,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports tainted bracket keys on the left of an assignment.
+#[derive(Debug)]
 pub struct Gb107;
 
 impl Rule for Gb107 {

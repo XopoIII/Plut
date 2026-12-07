@@ -24,6 +24,7 @@ static META: RuleMeta = RuleMeta {
 };
 
 /// Reports `name = name .. value` and `name ..= value` inside `while true` and `repeat`.
+#[derive(Debug)]
 pub struct Gb308;
 
 impl Rule for Gb308 {

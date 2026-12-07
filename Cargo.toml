@@ -51,6 +51,9 @@ unsafe_code = "forbid"
 trivial_casts = "warn"
 trivial_numeric_casts = "warn"
 unused_qualifications = "warn"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -3 }
@@ -72,6 +75,7 @@ lossy_float_literal = { level = "warn", priority = 0 }
 str_to_string = { level = "warn", priority = 0 }
 clone_on_ref_ptr = { level = "warn", priority = 0 }
 get_unwrap = { level = "deny", priority = 0 }
+large_stack_frames = { level = "warn", priority = 0 }
 unwrap_used = { level = "deny", priority = 0 }
 expect_used = { level = "deny", priority = 0 }
 panic = { level = "deny", priority = 0 }

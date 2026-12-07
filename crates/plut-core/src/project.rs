@@ -1,3 +1,5 @@
+//! The loaded project model: files, instances and run contexts.
+
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -8,14 +10,18 @@ use crate::{Config, Error, Model, RunContext, generated, index, project_file};
 /// A package manager dependency, used by the ecosystem rules.
 #[derive(Debug, Clone)]
 pub struct Dependency {
+    /// The package name.
     pub name: String,
+    /// The resolved version, when the manifest states one.
     pub version: Option<String>,
 }
 
 /// What a source file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {
+    /// A Luau source file.
     Luau,
+    /// A Blink IDL file.
     Blink,
 }
 
@@ -31,12 +37,17 @@ pub struct Alias {
 /// A source file, mapped onto the project model.
 #[derive(Debug, Clone)]
 pub struct SourceFile {
+    /// The absolute path on disk.
     pub path: PathBuf,
+    /// The path relative to the project root.
     pub relative: PathBuf,
+    /// What kind of source this is.
     pub kind: FileKind,
     /// Instance path in the sourcemap, such as `ServerScriptService/Admin`.
     pub instance_path: String,
+    /// The Roblox class name of the containing instance.
     pub class_name: String,
+    /// Where the file runs.
     pub run_context: RunContext,
 }
 
@@ -44,10 +55,15 @@ pub struct SourceFile {
 /// diagnosable in one line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelSource {
+    /// A sourcemap passed with `--sourcemap`.
     Given(PathBuf),
+    /// A sourcemap already on disk.
     Existing(PathBuf),
+    /// A sourcemap just generated with `rojo sourcemap`.
     Generated(PathBuf),
+    /// A Rojo project file.
     ProjectFile(PathBuf),
+    /// No engine model; context comes from filename suffixes.
     Suffixes,
     /// A plain Luau tree with no engine model. Context comes from filename suffixes only.
     Plain,
@@ -77,13 +93,17 @@ impl ModelSource {
 /// A Rojo project, indexed and ready for rules.
 #[derive(Debug)]
 pub struct Project {
+    /// The project root.
     pub root: PathBuf,
+    /// Every source file in the project.
     pub files: Vec<SourceFile>,
     /// Files skipped because they declare themselves generated.
     pub generated: usize,
+    /// Package manager dependencies declared by the project.
     pub dependencies: Vec<Dependency>,
     /// Luau path aliases from `.luaurc`.
     pub aliases: Vec<Alias>,
+    /// Where the project model came from.
     pub model: ModelSource,
     /// Non-fatal problems worth telling the user about, such as a failed `rojo sourcemap`.
     pub notes: Vec<String>,

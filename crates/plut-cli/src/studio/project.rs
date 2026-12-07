@@ -13,7 +13,7 @@ use super::place::ScriptRef;
 use crate::virtual_project::{self, Place, VirtualScript};
 
 /// Write the scripts to a temporary tree and map them onto a `Project`.
-pub fn build(scripts: Vec<(ScriptRef, String)>) -> Result<Place, Error> {
+pub(crate) fn build(scripts: Vec<(ScriptRef, String)>) -> Result<Place, Error> {
     let scripts = scripts
         .into_iter()
         .map(|(script, source)| {
