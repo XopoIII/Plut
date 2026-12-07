@@ -292,6 +292,27 @@ pub(crate) fn tainted_in(
     })
 }
 
+/// Like [`tainted_in`], but ignores one name.
+///
+/// A write such as `coins.Value = coins.Value - price` taints `coins` for the rest of
+/// the body, so the first tainted name on the right is the write target, not the value
+/// that reached it. Skipping the target names the client value in the message.
+pub(crate) fn tainted_in_skipping(
+    tokens: &Significant<'_>,
+    from: usize,
+    to: usize,
+    tainted: &[String],
+    skip: &str,
+) -> Option<String> {
+    (from..=to).find_map(|index| {
+        tokens
+            .identifier_at(index)
+            .filter(|value| *value != skip)
+            .filter(|value| tainted.iter().any(|known| known == value))
+            .map(ToOwned::to_owned)
+    })
+}
+
 /// Whether the declaration whose `local` is at `index` binds a call that bounds or
 /// validates its argument, such as `math.clamp(value, 1, 100)` or `validate(value)`.
 pub(crate) fn sanitized(tokens: &Significant<'_>, index: usize, end: usize) -> bool {

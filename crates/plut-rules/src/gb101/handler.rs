@@ -4,10 +4,15 @@
 use plut_core::Span;
 use plut_syntax::full_moon::tokenizer::Symbol;
 
-use super::scan::{CallSite, call_at, guarded_mask, tainted_direct, tainted_in};
+use super::scan::{
+    CallSite, call_at, guarded_mask, tainted_direct, tainted_in, tainted_in_skipping,
+};
 use crate::tokens::Significant;
 
+mod signal;
 mod taint;
+
+pub(crate) use signal::is_handler;
 
 /// Instance properties that carry authoritative state.
 const STATE: &[&str] = &["Value"];
@@ -199,7 +204,12 @@ impl Handler {
                     .is_some_and(|base| created.iter().any(|known| known == base))
             {
                 let end = tokens.statement_end(index);
-                if let Some(value) = tainted_in(tokens, index + 3, end, tainted)
+                let base = lhs_base(tokens, index);
+                let value = base
+                    .and_then(|base| tainted_in_skipping(tokens, index + 3, end, tainted, base))
+                    .or_else(|| tainted_in(tokens, index + 3, end, tainted));
+
+                if let Some(value) = value
                     && let Some(span) = tokens.span(tokens.statement_start(index), end)
                 {
                     let property = tokens.identifier_at(index + 1).unwrap_or("Value");
@@ -328,20 +338,6 @@ pub(crate) fn is_assignment(tokens: &Significant<'_>, index: usize) -> bool {
     OPERATORS
         .iter()
         .any(|operator| tokens.symbol(index, *operator))
-}
-
-pub(crate) fn is_handler(tokens: &Significant<'_>, index: usize) -> bool {
-    let event = tokens.identifier(index, "OnServerEvent")
-        && tokens.symbol(index + 1, Symbol::Colon)
-        && tokens.identifier(index + 2, "Connect");
-
-    let invoke =
-        tokens.identifier(index, "OnServerInvoke") && tokens.symbol(index + 1, Symbol::Equal);
-
-    // A networking library such as BlinkBlox connects with `Net.Event.On(function(player, ..))`.
-    let on = tokens.identifier(index, "On") && tokens.symbol(index + 1, Symbol::LeftParen);
-
-    event || invoke || on
 }
 
 /// Names a handler gives the player parameter. Used to tell a remote from an ordinary
