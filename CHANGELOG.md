@@ -1,11 +1,23 @@
 # Changelog
 
-## Unreleased
+## v2.14.0 - 2026-12-07
+
+### Added
+
+- Compiled output is analyzed: a roblox-ts project and a Haxe for Roblox project ship
+  as examples, with tests on the generated Luau and a compiled-output guide.
 
 ### Changed
 
 - `GB118` is on by default. It passed its 31-project corpus and produced no findings on
   the full precision corpus with every rule enabled.
+- `GB101` follows a server event stored in a local:
+  `local signal = Remote.OnServerEvent` then `signal:Connect(...)`.
+
+### Fixed
+
+- The `GB101` message names the client value, not the write target, when a compound
+  write expands (`coins.Value = coins.Value - price` reported `coins`).
 
 ## v2.13.3 - 2026-12-06
 
