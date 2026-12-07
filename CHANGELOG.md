@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `--ruleset NAME` narrows a run to a rule family, and `--list-rules` / `--explain` print
+  each rule's category. The families are the documentation groups, defined once in
+  `plut_rules::Category`.
+
+### Fixed
+
+- A baseline entry matches on the normalized source line, so an edit above a finding no
+  longer unfreezes it. A v1 baseline still matches on the span.
+- SARIF results carry `partialFingerprints` and `ruleIndex`, so GitHub code scanning keeps
+  an alert attached across unrelated edits.
+
 ## v2.14.0 - 2026-12-07
 
 ### Added

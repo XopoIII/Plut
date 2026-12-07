@@ -2,6 +2,7 @@
 //! findings for one file. Rules never touch the filesystem and never panic on user input.
 
 pub mod blinknet;
+pub mod category;
 pub mod facts;
 mod flow;
 pub mod gb101;
@@ -63,6 +64,7 @@ use plut_syntax::ParsedFile;
 pub use plut_core::TargetMask;
 pub use sink::{is_modeled_sink, is_modeled_sink_with};
 
+pub use category::{Category, category_for};
 pub use flow::Coverage;
 
 /// Cross-module trust-boundary coverage for a project.

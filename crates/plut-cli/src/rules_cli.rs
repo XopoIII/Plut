@@ -55,6 +55,10 @@ pub(crate) fn rules_info(cli: &Cli) -> ExitCode {
         println!("{}  {}", meta.id, meta.name);
         println!("severity: {}", meta.severity.as_str());
         println!("confidence: {}", meta.confidence.as_str());
+        println!(
+            "category: {}",
+            meta.category().map_or("-", |category| category.slug())
+        );
         println!("targets: {}", meta.targets.label());
         println!(
             "default: {}",
@@ -72,12 +76,12 @@ pub(crate) fn rules_info(cli: &Cli) -> ExitCode {
     }
 
     println!(
-        "{:<8} {:<10} {:<8} {:<8} {:<7} {:<5} NAME",
-        "ID", "SEVERITY", "CONF", "DEFAULT", "TARGETS", "CWE"
+        "{:<8} {:<10} {:<8} {:<8} {:<7} {:<5} {:<22} NAME",
+        "ID", "SEVERITY", "CONF", "DEFAULT", "TARGETS", "CWE", "CATEGORY"
     );
     for meta in plut_rules::all_meta() {
         println!(
-            "{:<8} {:<10} {:<8} {:<8} {:<7} {:<5} {}",
+            "{:<8} {:<10} {:<8} {:<8} {:<7} {:<5} {:<22} {}",
             meta.id,
             meta.severity.as_str(),
             meta.confidence.as_str(),
@@ -85,6 +89,7 @@ pub(crate) fn rules_info(cli: &Cli) -> ExitCode {
             meta.targets.label(),
             meta.cwe
                 .map_or_else(|| "-".to_owned(), |cwe| cwe.to_string()),
+            meta.category().map_or("-", |category| category.slug()),
             meta.name
         );
     }

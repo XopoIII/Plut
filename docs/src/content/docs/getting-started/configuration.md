@@ -52,11 +52,15 @@ other value leaves the default in place.
 From the command line, `--tests GB101,GB201` runs only those built-in rules and
 `--skips GB204` disables a rule for this run. Rule IDs are case-insensitive, and an ID the
 built-in catalog does not own is a usage error (exit `3`): a typo must not silently turn
-the whole scan off. `--model auto|rojo|plain` overrides the
+the whole scan off. `--ruleset trust-boundary,hygiene` narrows the run to those families
+(repeatable or comma-separated; `--ruleset all` keeps the unfiltered behavior). A ruleset
+turns rules outside it off but never turns one on, so a rule that is off by default stays
+off inside its family; `--tests` still forces an explicitly named rule on.
+`--model auto|rojo|plain` overrides the
 project model; `--target roblox` (repeatable) overrides the runtime targets;
 `--contexts suffixes|paths` overrides the plain-tree context rule. `--list-rules`
-prints every built-in ID with its severity, confidence, default, targets and CWE;
-`--explain GB201` prints one rule's details and documentation URL.
+prints every built-in ID with its severity, confidence, default, targets, CWE, category
+and name; `--explain GB201` prints one rule's details and documentation URL.
 
 `PLUT_ALL_RULES=1` is a development switch that turns every built-in rule on, including
 the opt-in ones. It is for measuring a rule on a real project, not for a release gate.

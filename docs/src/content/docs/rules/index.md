@@ -3,11 +3,17 @@ title: "Rules"
 ---
 
 Every built-in rule, its default, and the page that states its false-positive boundary.
-`plut --list-rules` prints the severity, confidence, default, targets, CWE and name for
+`plut --list-rules` prints the severity, confidence, default, targets, CWE, category and
+name for
 every catalogued rule; `plut --explain GB201` describes one. `GB000` is the file-level
 analysis failure: it is always on and is not part of the catalog printed by
 `--list-rules`. Custom rules have their own IDs and their own
 [guide](/Plut/guides/custom-rules/).
+
+A rule belongs to one family, and `--ruleset NAME` runs only that family. The families are
+`trust-boundary`, `code-execution`, `isolation-runtime`, `hygiene`, `client-integrity`,
+`data-concurrency`, `luneblox`, `lute`, `ecosystem` and `infrastructure`. A ruleset
+narrows the run; it does not turn a rule on, so a rule that is off by default stays off.
 
 | ID | Rule | Severity | Confidence | Targets | CWE | Default |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -131,6 +131,10 @@ pub struct Finding {
     /// How safe the edits are. Absent means review-required.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix_safety: Option<FixSafety>,
+    /// Hash of the normalized source line the finding sits on. Internal to the
+    /// baseline and SARIF fingerprints: it is not part of the report schema.
+    #[serde(skip)]
+    pub context_hash: Option<String>,
     /// Hash of the source the finding was produced from. Internal to `--fix`: it is
     /// not part of the report schema.
     #[serde(skip)]

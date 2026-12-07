@@ -1,6 +1,8 @@
 //! SARIF 2.1.0 output, for GitHub code scanning and anything else that reads the
 //! standard.
 
+use std::collections::BTreeMap;
+
 use plut_core::{Confidence, Finding, Severity};
 use serde_json::{Value, json};
 
@@ -28,7 +30,15 @@ pub fn render_with_rules(
     findings: &[Finding],
     rules: &[RuleInfo],
 ) -> Result<String, serde_json::Error> {
-    let results: Vec<Value> = findings.iter().map(result).collect();
+    let index: BTreeMap<&str, usize> = rules
+        .iter()
+        .enumerate()
+        .map(|(position, info)| (info.id.as_str(), position))
+        .collect();
+    let results: Vec<Value> = findings
+        .iter()
+        .map(|finding| result(finding, &index))
+        .collect();
     let rules: Vec<Value> = rules.iter().map(rule).collect();
 
     let document = json!({
@@ -70,7 +80,7 @@ fn rule(info: &RuleInfo) -> Value {
     })
 }
 
-fn result(finding: &Finding) -> Value {
+fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
     let mut result = json!({
         "ruleId": finding.rule,
         "level": level(finding.severity),
@@ -87,6 +97,16 @@ fn result(finding: &Finding) -> Value {
             }
         }],
     });
+
+    if let Some(position) = rule_index.get(finding.rule.as_str()) {
+        result["ruleIndex"] = Value::from(*position);
+    }
+    if let Some(context) = &finding.context_hash {
+        result["partialFingerprints"] = json!({
+            "primaryLocationLineHash": context,
+            "plut/v1": format!("{}:{}:{context}", finding.rule, finding.path.to_string_lossy()),
+        });
+    }
 
     let mut properties = serde_json::Map::new();
     properties.insert(
@@ -149,6 +169,7 @@ mod tests {
             column: 1,
             span: Span::new(10, 20),
             message: "loadstring".to_owned(),
+            context_hash: Some("0f0f".to_owned()),
             ..Default::default()
         };
         let info = RuleInfo {
@@ -167,5 +188,8 @@ mod tests {
         assert!(text.contains("\"cwe\": 94"));
         assert!(text.contains("\"namespace\": \"gb\""));
         assert!(text.contains("\"targets\":"));
+        assert!(text.contains("\"partialFingerprints\":"));
+        assert!(text.contains("\"primaryLocationLineHash\": \"0f0f\""));
+        assert!(text.contains("\"ruleIndex\": 0"));
     }
 }
