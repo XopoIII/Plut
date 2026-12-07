@@ -315,15 +315,8 @@ mod tests {
             })
             .expect("assignment");
         let state = states[assignment].as_ref().expect("reachable");
-        assert!(
-            state
-                .get(&crate::state::Binding::from("amount"))
-                .is_tainted()
-        );
-        assert!(state.is_sanitized(
-            &crate::state::Binding::from("amount"),
-            crate::sanitizer::Sanitizer::NotNan
-        ));
+        assert!(state.get(&Binding::from("amount")).is_tainted());
+        assert!(state.is_sanitized(&Binding::from("amount"), Sanitizer::NotNan));
     }
     #[test]
     fn finds_a_named_local_handler() {

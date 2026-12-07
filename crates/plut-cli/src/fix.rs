@@ -46,13 +46,16 @@ impl Report {
     }
 }
 
+/// Edits grouped by the file they apply to.
+type EditsByPath<'a> = BTreeMap<PathBuf, Vec<(&'a Finding, &'a TextEdit)>>;
+
 /// Apply the edits of the findings under one project root.
 pub fn apply_root(root: &Path, findings: &[Finding], options: Options) -> Result<Report, Error> {
     let mut report = Report {
         write: options.write,
         ..Report::default()
     };
-    let mut by_path: BTreeMap<PathBuf, Vec<(&Finding, &TextEdit)>> = BTreeMap::new();
+    let mut by_path: EditsByPath<'_> = BTreeMap::new();
 
     for finding in findings {
         for edit in &finding.edits {

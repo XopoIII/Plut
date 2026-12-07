@@ -42,8 +42,7 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
     };
 
     for path in paths {
-        let root =
-            std::fs::canonicalize(&path).map_err(|_| plut_core::Error::NotFound(path.clone()))?;
+        let root = fs::canonicalize(&path).map_err(|_| plut_core::Error::NotFound(path.clone()))?;
         let config = Config::load(args.config.as_deref(), &root)?;
         let project = Project::load(&root, &config, None, true)?;
         let targets = crate::rules_cli::resolve_targets(
@@ -89,9 +88,10 @@ pub fn run(args: &Args) -> Result<(), plut_core::Error> {
     Ok(())
 }
 
-fn load_sources(
-    project: &Project,
-) -> Result<Vec<(plut_core::SourceFile, plut_syntax::LexedFile)>, plut_core::Error> {
+/// The parsed sources of a project.
+type Sources = Vec<(plut_core::SourceFile, plut_syntax::LexedFile)>;
+
+fn load_sources(project: &Project) -> Result<Sources, plut_core::Error> {
     let mut sources = Vec::new();
     for file in &project.files {
         if file.kind != FileKind::Luau {

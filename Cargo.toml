@@ -1,5 +1,5 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 default-members = ["crates/plut-cli"]
 members = [
     "crates/plut-cli",
@@ -44,10 +44,38 @@ toml = "1.2"
 #    - Casts between number types
 #    - Module naming conventions
 #    - Imports and multiple dependency versions
+[workspace.lints.rust]
+# There is no unsafe code here, and there is no reason to add the first block without a
+# discussion. forbid cannot be overridden by an inner attribute.
+unsafe_code = "forbid"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unused_qualifications = "warn"
+
 [workspace.lints.clippy]
 all = { level = "deny", priority = -3 }
 cargo = { level = "warn", priority = -2 }
 pedantic = { level = "warn", priority = -1 }
+
+# Suppressions must be `#[expect]` with a reason, so a stale one is a warning.
+allow_attributes = { level = "warn", priority = 0 }
+allow_attributes_without_reason = { level = "warn", priority = 0 }
+
+# Restriction lints worth paying for in production code.
+cognitive_complexity = { level = "warn", priority = 0 }
+dbg_macro = { level = "deny", priority = 0 }
+todo = { level = "deny", priority = 0 }
+unimplemented = { level = "deny", priority = 0 }
+unreachable = { level = "deny", priority = 0 }
+float_cmp = { level = "deny", priority = 0 }
+lossy_float_literal = { level = "warn", priority = 0 }
+str_to_string = { level = "warn", priority = 0 }
+clone_on_ref_ptr = { level = "warn", priority = 0 }
+get_unwrap = { level = "deny", priority = 0 }
+unwrap_used = { level = "deny", priority = 0 }
+expect_used = { level = "deny", priority = 0 }
+panic = { level = "deny", priority = 0 }
+panic_in_result_fn = { level = "deny", priority = 0 }
 
 cast_lossless = { level = "allow", priority = 1 }
 cast_possible_truncation = { level = "allow", priority = 1 }
@@ -63,7 +91,6 @@ module_name_repetitions = { level = "allow", priority = 1 }
 multiple_crate_versions = { level = "allow", priority = 1 }
 needless_pass_by_value = { level = "allow", priority = 1 }
 similar_names = { level = "allow", priority = 1 }
-struct_excessive_bools = { level = "allow", priority = 1 }
 unnecessary_wraps = { level = "allow", priority = 1 }
 unnested_or_patterns = { level = "allow", priority = 1 }
 unreadable_literal = { level = "allow", priority = 1 }

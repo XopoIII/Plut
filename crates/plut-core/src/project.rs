@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -108,7 +108,7 @@ impl Project {
             &mut notes,
         )?;
 
-        let mut by_file: HashMap<PathBuf, (String, String)> = HashMap::new();
+        let mut by_file: BTreeMap<PathBuf, (String, String)> = BTreeMap::new();
         for instance in &instances {
             for file in &instance.file_paths {
                 by_file
@@ -199,7 +199,9 @@ impl Project {
                 RunContext::Shared => 2,
                 RunContext::Unknown => 3,
             };
-            counts[index] += 1;
+            if let Some(count) = counts.get_mut(index) {
+                *count += 1;
+            }
         }
         counts
     }

@@ -373,9 +373,7 @@ pub(super) fn local_modules(
 ) -> BTreeMap<String, usize> {
     let mut out = BTreeMap::new();
     for index in 0..tokens.len() {
-        if !tokens.symbol(index, plut_syntax::full_moon::tokenizer::Symbol::Local)
-            || !tokens.symbol(index + 2, plut_syntax::full_moon::tokenizer::Symbol::Equal)
-        {
+        if !tokens.symbol(index, Symbol::Local) || !tokens.symbol(index + 2, Symbol::Equal) {
             continue;
         }
         let Some(name) = tokens.identifier_at(index + 1) else {

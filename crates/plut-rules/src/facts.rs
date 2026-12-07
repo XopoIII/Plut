@@ -153,15 +153,9 @@ fn local_assignment_facts(
             continue;
         };
         let value = transfer::expression(expression, state);
+        let span = span_of(name);
         let name = name.token().to_string();
-        push_binding(
-            facts,
-            seen,
-            &name,
-            span_of(name_token(assignment, index)),
-            value,
-            Some(handler),
-        );
+        push_binding(facts, seen, &name, span, value, Some(handler));
     }
 }
 
@@ -210,18 +204,6 @@ fn compound_assignment_facts(
         value,
         Some(handler),
     );
-}
-
-fn name_token(
-    assignment: &LocalAssignment,
-    index: usize,
-) -> &plut_syntax::full_moon::tokenizer::TokenReference {
-    // `names()` is a Punctuated sequence; `get` is not exposed on it, so walk it.
-    assignment
-        .names()
-        .iter()
-        .nth(index)
-        .expect("the caller uses the same index")
 }
 
 fn push_binding(

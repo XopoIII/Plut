@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use plut_core::{Finding, Gb117Options, Project, Severity, SourceFile, Span};
 use plut_syntax::LexedFile;
 use plut_syntax::full_moon::ast::{
-    Assignment, Block, Call, Expression, FunctionArgs, FunctionBody, FunctionCall, Index,
+    Assignment, Block, Call, Expression, FunctionArgs, FunctionBody, FunctionCall, If, Index,
     Parameter, Stmt, Suffix, Var,
 };
 use plut_syntax::full_moon::node::Node as NodeTrait;
@@ -348,19 +348,7 @@ fn first_action(block: &Block) -> Option<usize> {
             Stmt::NumericFor(node) => return first_action(node.block()),
             Stmt::GenericFor(node) => return first_action(node.block()),
             Stmt::If(node) => {
-                if let Some(span) = first_action(node.block()) {
-                    return Some(span);
-                }
-                if let Some(branches) = node.else_if() {
-                    for branch in branches {
-                        if let Some(span) = first_action(branch.block()) {
-                            return Some(span);
-                        }
-                    }
-                }
-                if let Some(block) = node.else_block()
-                    && let Some(span) = first_action(block)
-                {
+                if let Some(span) = first_branch_action(node) {
                     return Some(span);
                 }
             }
@@ -368,6 +356,21 @@ fn first_action(block: &Block) -> Option<usize> {
         }
     }
     None
+}
+
+/// The first action in an `if`, its `elseif` branches, or its `else`.
+fn first_branch_action(node: &If) -> Option<usize> {
+    if let Some(span) = first_action(node.block()) {
+        return Some(span);
+    }
+    if let Some(branches) = node.else_if() {
+        for branch in branches {
+            if let Some(span) = first_action(branch.block()) {
+                return Some(span);
+            }
+        }
+    }
+    node.else_block().and_then(first_action)
 }
 
 fn position(node: &impl NodeTrait) -> Option<usize> {

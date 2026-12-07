@@ -65,14 +65,8 @@ pub fn parse(source: &str) -> Idl {
 
 impl State {
     fn step(&mut self, idl: &mut Idl, line: &str, number: usize) {
-        if let Some(builder) = self.data.as_mut() {
-            builder.push(line);
-            if builder.depth == 0 {
-                let builder = self.data.take().expect("data builder is open");
-                if let Some(current) = self.event.as_mut() {
-                    current.data = parse_data(&builder.text, builder.line);
-                }
-            }
+        if self.data.is_some() {
+            self.data_line(line);
             return;
         }
 
@@ -94,12 +88,36 @@ impl State {
         self.top_line(idl, line, number);
     }
 
-    fn event_line(&mut self, idl: &mut Idl, line: &str, number: usize) {
-        let current = self.event.as_mut().expect("event is open");
+    fn data_line(&mut self, line: &str) {
+        let Some(builder) = self.data.as_mut() else {
+            return;
+        };
+        builder.push(line);
+        if builder.depth != 0 {
+            return;
+        }
 
+        let Some(builder) = self.data.take() else {
+            return;
+        };
+        if let Some(current) = self.event.as_mut() {
+            current.data = parse_data(&builder.text, builder.line);
+        }
+    }
+
+    fn event_line(&mut self, idl: &mut Idl, line: &str, number: usize) {
         if line == "}" {
-            idl.events.push(self.event.take().expect("event is open"));
-        } else if let Some(rest) = line.strip_prefix("Data:") {
+            if let Some(event) = self.event.take() {
+                idl.events.push(event);
+            }
+            return;
+        }
+
+        let Some(current) = self.event.as_mut() else {
+            return;
+        };
+
+        if let Some(rest) = line.strip_prefix("Data:") {
             let rest = rest.trim();
             if let Some(builder) = DataBuilder::start(rest, number) {
                 self.data = Some(builder);
@@ -112,7 +130,9 @@ impl State {
     }
 
     fn struct_line(&mut self, idl: &mut Idl, line: &str, number: usize) {
-        let current = self.structure.as_mut().expect("struct is open");
+        let Some(current) = self.structure.as_mut() else {
+            return;
+        };
 
         if self.struct_depth > 0 {
             self.pending_field.push('\n');
@@ -128,8 +148,9 @@ impl State {
         }
 
         if line == "}" {
-            idl.structs
-                .push(self.structure.take().expect("struct is open"));
+            if let Some(structure) = self.structure.take() {
+                idl.structs.push(structure);
+            }
         } else if !line.starts_with("..") {
             let delta = delimiter_delta(line);
             if delta > 0 {

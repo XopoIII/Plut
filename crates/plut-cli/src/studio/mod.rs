@@ -111,77 +111,10 @@ pub enum Error {
 }
 
 /// Run `plut studio`.
-#[allow(clippy::too_many_lines)]
 pub fn run(args: &Args) -> Result<ExitCode, Error> {
     let started = Instant::now();
-    let server = args.server.clone().map_or_else(default_server, Ok)?;
-    let mut client = Client::spawn(&server, Duration::from_secs(args.timeout.max(1)))?;
-
-    client.initialize(env!("CARGO_PKG_VERSION"))?;
-    let tools = client.tools_with_retry(6)?;
-    ensure_tools(&tools)?;
-
-    let studios = place::studios(&mut client)?;
-    let studio = place::select(studios, args.studio_id.as_deref())?;
-    eprintln!("plut: studio: connected to {}", studio.describe());
-
-    let has_state = tools.iter().any(|tool| {
-        tool.get("name").and_then(serde_json::Value::as_str) == Some("get_studio_state")
-    });
-    let state = place::state(&mut client, &studio, has_state)?;
-    if state.datamodel != place::Datamodel::Edit {
-        eprintln!(
-            "plut: studio: Studio is in {} mode; analyzing the {} datamodel, so \
-             client-only scripts may be missing",
-            state.mode.as_deref().unwrap_or("play"),
-            state.datamodel.as_str()
-        );
-    }
-
-    let mut scripts = place::enumerate(&mut client, &studio, state.datamodel)?;
-
-    // In play mode the server datamodel misses client-only scripts. The client
-    // datamodel has runtime copies of the shared ones; merge by path.
-    if state.datamodel == place::Datamodel::Server {
-        match place::enumerate(&mut client, &studio, place::Datamodel::Client) {
-            Ok(client) => {
-                scripts.extend(client);
-                scripts.sort_by(|left, right| left.path.cmp(&right.path));
-                scripts.dedup_by(|left, right| left.path == right.path);
-            }
-            Err(error) => {
-                eprintln!("plut: studio: client datamodel not scanned: {error}");
-            }
-        }
-    }
-
-    let discovered = scripts.len();
-    let scripts = filter_scripts(scripts, &args.filter)?;
-    if scripts.len() != discovered {
-        eprintln!(
-            "plut: studio: {} of {} scripts match --filter",
-            scripts.len(),
-            discovered
-        );
-    }
-    if scripts.is_empty() {
-        eprintln!("plut: studio: the place has no Lua source containers");
-    }
-
-    let mut sources = Vec::with_capacity(scripts.len());
-    let mut failures = Vec::new();
-
-    for (index, script) in scripts.iter().enumerate() {
-        match place::read(&mut client, &studio, script, state.datamodel) {
-            Ok(source) => sources.push((script.clone(), source)),
-            Err(Error::Tool(message)) => failures.push((script.path.clone(), message)),
-            Err(error) => return Err(error),
-        }
-
-        if (index + 1) % 50 == 0 {
-            eprintln!("plut: studio: read {}/{} scripts", index + 1, scripts.len());
-        }
-    }
+    let (mut client, studio, state) = connect(args)?;
+    let (sources, failures, discovered) = read_scripts(&mut client, &studio, &state, args)?;
 
     // The proxy is only needed while reading; release it before the analysis.
     drop(client);
@@ -233,6 +166,96 @@ pub fn run(args: &Args) -> Result<ExitCode, Error> {
     } else {
         Ok(ExitCode::SUCCESS)
     }
+}
+
+/// Connect to Studio and select the place to analyze.
+fn connect(args: &Args) -> Result<(Client, place::Studio, place::PlaceState), Error> {
+    let server = args.server.clone().map_or_else(default_server, Ok)?;
+    let mut client = Client::spawn(&server, Duration::from_secs(args.timeout.max(1)))?;
+
+    client.initialize(env!("CARGO_PKG_VERSION"))?;
+    let tools = client.tools_with_retry(6)?;
+    ensure_tools(&tools)?;
+
+    let studios = place::studios(&mut client)?;
+    let studio = place::select(studios, args.studio_id.as_deref())?;
+    eprintln!("plut: studio: connected to {}", studio.describe());
+
+    let has_state = tools.iter().any(|tool| {
+        tool.get("name").and_then(serde_json::Value::as_str) == Some("get_studio_state")
+    });
+    let state = place::state(&mut client, &studio, has_state)?;
+    if state.datamodel != place::Datamodel::Edit {
+        eprintln!(
+            "plut: studio: Studio is in {} mode; analyzing the {} datamodel, so \
+             client-only scripts may be missing",
+            state.mode.as_deref().unwrap_or("play"),
+            state.datamodel.as_str()
+        );
+    }
+    Ok((client, studio, state))
+}
+
+/// The readable sources, the unreadable scripts, and how many scripts were discovered.
+type ReadScripts = (
+    Vec<(place::ScriptRef, String)>,
+    Vec<(String, String)>,
+    usize,
+);
+
+/// Read every script in the place, merging the client datamodel in play mode.
+fn read_scripts(
+    client: &mut Client,
+    studio: &place::Studio,
+    state: &place::PlaceState,
+    args: &Args,
+) -> Result<ReadScripts, Error> {
+    let mut scripts = place::enumerate(client, studio, state.datamodel)?;
+
+    // In play mode the server datamodel misses client-only scripts. The client
+    // datamodel has runtime copies of the shared ones; merge by path.
+    if state.datamodel == place::Datamodel::Server {
+        match place::enumerate(client, studio, place::Datamodel::Client) {
+            Ok(client_scripts) => {
+                scripts.extend(client_scripts);
+                scripts.sort_by(|left, right| left.path.cmp(&right.path));
+                scripts.dedup_by(|left, right| left.path == right.path);
+            }
+            Err(error) => {
+                eprintln!("plut: studio: client datamodel not scanned: {error}");
+            }
+        }
+    }
+
+    let discovered = scripts.len();
+    let scripts = filter_scripts(scripts, &args.filter)?;
+    if scripts.len() != discovered {
+        eprintln!(
+            "plut: studio: {} of {} scripts match --filter",
+            scripts.len(),
+            discovered
+        );
+    }
+    if scripts.is_empty() {
+        eprintln!("plut: studio: the place has no Lua source containers");
+    }
+
+    let mut sources = Vec::with_capacity(scripts.len());
+    let mut failures = Vec::new();
+
+    for (index, script) in scripts.iter().enumerate() {
+        match place::read(client, studio, script, state.datamodel) {
+            Ok(source) => sources.push((script.clone(), source)),
+            Err(Error::Tool(message)) => failures.push((script.path.clone(), message)),
+            Err(error) => return Err(error),
+        }
+
+        if (index + 1) % 50 == 0 {
+            eprintln!("plut: studio: read {}/{} scripts", index + 1, scripts.len());
+        }
+    }
+
+    Ok((sources, failures, discovered))
 }
 
 fn ensure_tools(tools: &[serde_json::Value]) -> Result<(), Error> {

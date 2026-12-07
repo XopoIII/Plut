@@ -74,11 +74,11 @@ fn from_local(function: &LocalFn) -> FnDef {
     }
 }
 
+/// The name parts, method flag and body start of a `function M.name(` head.
+type FunctionHead<'a> = (&'a str, &'a str, bool, usize);
+
 /// `function M.name(` / `function M:name(` at `index`.
-fn function_head<'a>(
-    tokens: &'a Significant<'a>,
-    index: usize,
-) -> Option<(&'a str, &'a str, bool, usize)> {
+fn function_head<'a>(tokens: &'a Significant<'a>, index: usize) -> Option<FunctionHead<'a>> {
     let base = tokens.identifier_at(index + 1)?;
     let mut cursor = index + 2;
     let mut method = false;

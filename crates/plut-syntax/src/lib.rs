@@ -199,7 +199,8 @@ impl LineIndex {
             .starts
             .partition_point(|start| *start <= offset)
             .saturating_sub(1);
-        (line + 1, offset - self.starts[line] + 1)
+        let start = self.starts.get(line).copied().unwrap_or(0);
+        (line + 1, offset - start + 1)
     }
 }
 

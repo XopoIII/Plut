@@ -310,8 +310,7 @@ fn call_has_self_argument(call: &plut_syntax::full_moon::ast::FunctionCall, stat
         Suffix::Call(Call::AnonymousCall(args)) => Some(args.as_ref()),
         _ => None,
     });
-    let Some(plut_syntax::full_moon::ast::FunctionArgs::Parentheses { arguments, .. }) = arguments
-    else {
+    let Some(FunctionArgs::Parentheses { arguments, .. }) = arguments else {
         return false;
     };
     arguments.first().is_some_and(|argument| {

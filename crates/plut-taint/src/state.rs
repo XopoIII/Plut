@@ -156,11 +156,7 @@ impl State {
         }
         let mut current = binding.clone();
         loop {
-            if self
-                .get(&current)
-                .tags
-                .contains(crate::tags::Tags::SELF_OWNED_MUST)
-            {
+            if self.get(&current).tags.contains(Tags::SELF_OWNED_MUST) {
                 return true;
             }
             let Some(parent) = current.parent() else {

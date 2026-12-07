@@ -50,12 +50,14 @@ pub fn project(
             FileKind::Blink if !targets.intersects(TargetMask::ROBLOX) => {}
             FileKind::Blink => findings.extend(blink(file, &source, switches)),
             FileKind::Luau => luau(
-                file,
-                &source,
-                project,
-                rules,
-                collect_modules,
-                &config.semantics,
+                LuauInput {
+                    file,
+                    source: &source,
+                    project,
+                    rules,
+                    semantics: &config.semantics,
+                    collect_modules,
+                },
                 &mut findings,
                 &mut modules,
             ),
@@ -164,17 +166,29 @@ fn project_rules(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn luau(
-    file: &SourceFile,
-    source: &str,
-    project: &Project,
-    rules: &[&dyn plut_rules::Rule],
+/// The immutable inputs for one Luau file.
+struct LuauInput<'a> {
+    file: &'a SourceFile,
+    source: &'a str,
+    project: &'a Project,
+    rules: &'a [&'a dyn plut_rules::Rule],
+    semantics: &'a plut_core::SemanticsConfig,
     collect_modules: bool,
-    semantics: &plut_core::SemanticsConfig,
+}
+
+fn luau(
+    input: LuauInput<'_>,
     findings: &mut Vec<Finding>,
     modules: &mut Vec<(SourceFile, LexedFile)>,
 ) {
+    let LuauInput {
+        file,
+        source,
+        project,
+        rules,
+        semantics,
+        collect_modules,
+    } = input;
     match ParsedFile::parse(source) {
         Err(error) => findings.push(unparseable(&file.relative, &error)),
         Ok(parsed) => {

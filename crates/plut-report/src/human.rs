@@ -11,7 +11,7 @@ pub fn render(findings: &[Finding]) -> String {
     let mut out = String::new();
 
     for finding in findings {
-        writeln!(
+        let _ = writeln!(
             out,
             "{}[{}] {}:{}:{}",
             finding.severity.as_str(),
@@ -19,18 +19,17 @@ pub fn render(findings: &[Finding]) -> String {
             finding.path.display(),
             finding.line,
             finding.column
-        )
-        .expect("writing to a String cannot fail");
-        writeln!(out, "  {}", finding.message).expect("writing to a String cannot fail");
+        );
+        let _ = writeln!(out, "  {}", finding.message);
 
         if let Some(help) = &finding.help {
-            writeln!(out, "  help: {help}").expect("writing to a String cannot fail");
+            let _ = writeln!(out, "  help: {help}");
         }
         if let Some(exploit) = &finding.exploit {
-            writeln!(out, "  exploit: {exploit}").expect("writing to a String cannot fail");
+            let _ = writeln!(out, "  exploit: {exploit}");
         }
         if let Some(remediation) = &finding.remediation {
-            writeln!(out, "  remediation: {remediation}").expect("writing to a String cannot fail");
+            let _ = writeln!(out, "  remediation: {remediation}");
         }
 
         out.push('\n');

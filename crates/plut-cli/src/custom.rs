@@ -5,7 +5,7 @@
 //! the JSON findings back into [`Finding`]s. A missing runtime is a note, not a failed
 //! scan: a project without custom rules never needs it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -241,7 +241,7 @@ fn parse(
         errors.push(format!("{path}: {message}"));
     }
 
-    let mut cache = HashMap::new();
+    let mut cache = BTreeMap::new();
     for value in document
         .get("findings")
         .and_then(Value::as_array)
@@ -261,7 +261,7 @@ fn parse(
 fn finding_from(
     project: &Project,
     targets: &[plut_core::Target],
-    cache: &mut HashMap<PathBuf, Option<String>>,
+    cache: &mut BTreeMap<PathBuf, Option<String>>,
     value: &Value,
 ) -> Result<Finding, String> {
     let rule = text(value, "rule").ok_or("finding without a rule id")?;

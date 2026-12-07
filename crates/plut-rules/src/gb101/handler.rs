@@ -243,23 +243,8 @@ impl Handler {
             if guarded[index - self.start] {
                 continue;
             }
-
-            if tokens.symbol(index, Symbol::Colon)
-                && methods
-                    .iter()
-                    .any(|method| tokens.identifier(index + 1, method))
-                && tokens.symbol(index + 2, Symbol::LeftParen)
-            {
-                let Some(close) = tokens.closing_paren(index + 2) else {
-                    continue;
-                };
-
-                if let Some(value) = tainted_in(tokens, index + 3, close, tainted) {
-                    let method = tokens.identifier_at(index + 1).unwrap_or("this call");
-                    if let Some(span) = tokens.span(index, close) {
-                        out.push((span, format!(":{method}"), value));
-                    }
-                }
+            if let Some(finding) = call_finding(tokens, index, tainted, methods) {
+                out.push(finding);
             }
         }
 
@@ -482,4 +467,27 @@ pub(crate) fn block_end(tokens: &Significant<'_>, from: usize) -> Option<usize> 
     }
 
     None
+}
+
+/// The finding for one unguarded method call at `index`, if its argument is tainted.
+fn call_finding(
+    tokens: &Significant<'_>,
+    index: usize,
+    tainted: &[String],
+    methods: &[&str],
+) -> Option<(Span, String, String)> {
+    if !tokens.symbol(index, Symbol::Colon)
+        || !methods
+            .iter()
+            .any(|method| tokens.identifier(index + 1, method))
+        || !tokens.symbol(index + 2, Symbol::LeftParen)
+    {
+        return None;
+    }
+
+    let close = tokens.closing_paren(index + 2)?;
+    let value = tainted_in(tokens, index + 3, close, tainted)?;
+    let method = tokens.identifier_at(index + 1).unwrap_or("this call");
+    let span = tokens.span(index, close)?;
+    Some((span, format!(":{method}"), value))
 }

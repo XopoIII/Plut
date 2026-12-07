@@ -319,9 +319,12 @@ fn labelled(
     labels
 }
 
+/// A visited `(file, label, via, origin)` tuple.
+type Seen = BTreeSet<(usize, String, Option<String>, String)>;
+
 fn follow(
     queue: &mut Vec<Work>,
-    seen: &mut BTreeSet<(usize, String, Option<String>, String)>,
+    seen: &mut Seen,
     tokens: &Significant<'_>,
     body: &Handler,
     labels: &BTreeMap<String, Label>,

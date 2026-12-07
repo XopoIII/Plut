@@ -22,14 +22,46 @@ mod virtual_project;
 
 use options::{ConfidenceLevel, ContextsLevel, Level, ModelLevel, OutputFormat, TargetLevel};
 use rules_cli::{rule_infos, rules_info};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 use switches::switches_selected;
 
-use clap::{Parser, Subcommand};
-use plut_core::{Config, ModelSource, Project};
+use clap::{Args, Parser, Subcommand};
+use plut_core::{Config, Finding, ModelSource, Project};
 use plut_report::{Tally, baseline};
+
+/// Fix mode: show edits, apply them, or allow migrations.
+#[derive(Debug, Args)]
+struct FixArgs {
+    /// Show the machine-readable edits attached to findings, without writing them.
+    #[arg(long)]
+    fix: bool,
+
+    /// Apply the safe edits. Requires --fix.
+    #[arg(long, requires = "fix")]
+    fix_write: bool,
+
+    /// Allow migration edits (such as wait -> task.wait) on write. Requires --fix-write.
+    #[arg(long, requires = "fix_write")]
+    allow_migration: bool,
+}
+
+/// Switches that only affect what is printed.
+#[derive(Debug, Args)]
+struct OutputArgs {
+    /// Print each file's run context and exit.
+    #[arg(long)]
+    print_context: bool,
+
+    /// Print findings removed by a suppression comment.
+    #[arg(long)]
+    show_suppressed: bool,
+
+    /// Print where the project model came from.
+    #[arg(short, long)]
+    verbose: bool,
+}
 
 /// Security analysis for Luau and Roblox projects.
 #[derive(Debug, Parser)]
@@ -79,25 +111,15 @@ struct Cli {
     #[arg(long)]
     no_generate: bool,
 
-    /// Print each file's run context and exit.
-    #[arg(long)]
-    print_context: bool,
-
     /// Severity at which findings fail the run.
     #[arg(long, value_enum, default_value_t = Level::Warning)]
     deny: Level,
 
-    /// Show the machine-readable edits attached to findings, without writing them.
-    #[arg(long)]
-    fix: bool,
+    #[command(flatten)]
+    fix: FixArgs,
 
-    /// Apply the safe edits. Requires --fix.
-    #[arg(long, requires = "fix")]
-    fix_write: bool,
-
-    /// Allow migration edits (such as wait -> task.wait) on write. Requires --fix-write.
-    #[arg(long, requires = "fix_write")]
-    allow_migration: bool,
+    #[command(flatten)]
+    output: OutputArgs,
 
     /// Run only these rule IDs. May be repeated or comma-separated.
     #[arg(long, value_delimiter = ',', value_name = "ID")]
@@ -127,14 +149,6 @@ struct Cli {
     /// Explain one built-in rule and exit.
     #[arg(long, value_name = "ID")]
     explain: Option<String>,
-
-    /// Print findings removed by a suppression comment.
-    #[arg(long)]
-    show_suppressed: bool,
-
-    /// Print where the project model came from.
-    #[arg(short, long)]
-    verbose: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -242,113 +256,21 @@ fn usage_exit(error: clap::Error) -> ExitCode {
     }
 }
 
-#[allow(clippy::too_many_lines)]
 fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     let started = Instant::now();
     let roots = roots::resolve(&cli.paths)?;
-    let mut findings = Vec::new();
-    let mut files = 0;
-    let mut suppressed_total = 0;
-
-    for root in &roots {
-        let mut config = Config::load(cli.config.as_deref(), root)?;
-        if let Some(model) = cli.model {
-            config.project.model = model.into();
-        }
-        if let Some(contexts) = cli.contexts {
-            config.project.contexts = contexts.into();
-        }
-        let project = Project::load(root, &config, cli.sourcemap.as_deref(), !cli.no_generate)?;
-
-        for note in &project.notes {
-            eprintln!("plut: {note}");
-        }
-
-        let targets =
-            rules_cli::resolve_targets(&config, project.model == ModelSource::Plain, &cli.target);
-        let target_mask = plut_rules::TargetMask::from_targets(&targets);
-
-        if cli.verbose {
-            project_cli::print_model(&project, &targets);
-        }
-
-        if cli.print_context {
-            project_cli::print_context(&project);
-        }
-
-        files += project.files.len();
-        let switches = switches_selected(&config, false, &cli.tests, &cli.skips, &cli.rulesets);
-        let rules = plut_rules::enabled_for(&switches, target_mask);
-        let mut root_findings = analyze::project(&project, &rules, &switches, &config, target_mask);
-        root_findings.extend(drift::check(&project, &switches));
-        root_findings.extend(custom::check(&project, &config, &switches, &targets));
-
-        let suppressed = suppress::apply(root, &mut root_findings);
-        suppressed_total += suppressed.len();
-        if cli.show_suppressed && !suppressed.is_empty() {
-            print!("{}", plut_report::human::render(&suppressed));
-        }
-
-        if cli.fix {
-            let report = fix::apply_root(
-                root,
-                &root_findings,
-                fix::Options {
-                    write: cli.fix_write,
-                    allow_migration: cli.allow_migration,
-                },
-            )?;
-            if !report.messages.is_empty() || report.applied > 0 {
-                report.print();
-            }
-        }
-
-        baseline::stabilize(&mut root_findings, root);
-        findings.extend(root_findings);
-    }
+    let (mut findings, files, suppressed_total) = analyze_roots(cli, &roots)?;
 
     let minimum = plut_core::Confidence::from(cli.min_confidence);
     findings.retain(|finding| finding.confidence >= minimum);
-
-    findings.sort_by(|left, right| {
-        left.path
-            .cmp(&right.path)
-            .then(left.span.start.cmp(&right.span.start))
-            .then(left.line.cmp(&right.line))
-    });
+    findings.sort_by(compare_findings);
 
     if cli.write_baseline {
-        let path = cli
-            .baseline
-            .clone()
-            .unwrap_or_else(|| PathBuf::from("plut-baseline.json"));
-        let document = baseline::Baseline::from_findings(&findings);
-        document
-            .write(&path)
-            .map_err(|source| plut_core::Error::Write {
-                path: path.clone(),
-                source,
-            })?;
-        println!("wrote {} findings to {}", findings.len(), path.display());
+        write_baseline(cli, &findings)?;
         return Ok(ExitCode::SUCCESS);
     }
 
-    let baseline_path = cli
-        .baseline
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("plut-baseline.json"));
-    let frozen =
-        baseline::Baseline::load(&baseline_path).map_err(|source| plut_core::Error::Read {
-            path: baseline_path.clone(),
-            source,
-        })?;
-
-    let (baselined, findings): (Vec<_>, Vec<_>) = findings.into_iter().partition(|finding| {
-        frozen
-            .as_ref()
-            .is_some_and(|baseline| baseline.contains(finding))
-    });
-
+    let (baselined, findings) = apply_baseline(cli, findings)?;
     let mut tally = Tally::new(files, &findings);
     tally.baselined = baselined.len();
     tally.suppressed = suppressed_total;
@@ -367,10 +289,130 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     }
 }
 
+/// Findings plus the file count and the suppressed count.
+type RootReport = (Vec<Finding>, usize, usize);
+
+/// Findings covered by the baseline, and findings that are not.
+type Baselined = (Vec<Finding>, Vec<Finding>);
+
+/// Analyze every root, returning the findings, the file count and the suppressed count.
+fn analyze_roots(cli: &Cli, roots: &[PathBuf]) -> Result<RootReport, plut_core::Error> {
+    let mut findings = Vec::new();
+    let mut files = 0;
+    let mut suppressed_total = 0;
+
+    for root in roots {
+        let (root_findings, root_files, suppressed) = analyze_root(cli, root)?;
+        files += root_files;
+        suppressed_total += suppressed;
+        findings.extend(root_findings);
+    }
+
+    Ok((findings, files, suppressed_total))
+}
+
+/// Analyze one root: load the project, run the rules, suppress, optionally fix, stabilize.
+fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> {
+    let mut config = Config::load(cli.config.as_deref(), root)?;
+    if let Some(model) = cli.model {
+        config.project.model = model.into();
+    }
+    if let Some(contexts) = cli.contexts {
+        config.project.contexts = contexts.into();
+    }
+    let project = Project::load(root, &config, cli.sourcemap.as_deref(), !cli.no_generate)?;
+
+    for note in &project.notes {
+        eprintln!("plut: {note}");
+    }
+
+    let targets =
+        rules_cli::resolve_targets(&config, project.model == ModelSource::Plain, &cli.target);
+    let target_mask = plut_rules::TargetMask::from_targets(&targets);
+
+    if cli.output.verbose {
+        project_cli::print_model(&project, &targets);
+    }
+
+    if cli.output.print_context {
+        project_cli::print_context(&project);
+    }
+
+    let switches = switches_selected(&config, false, &cli.tests, &cli.skips, &cli.rulesets);
+    let rules = plut_rules::enabled_for(&switches, target_mask);
+    let mut root_findings = analyze::project(&project, &rules, &switches, &config, target_mask);
+    root_findings.extend(drift::check(&project, &switches));
+    root_findings.extend(custom::check(&project, &config, &switches, &targets));
+
+    let suppressed = suppress::apply(root, &mut root_findings);
+    if cli.output.show_suppressed && !suppressed.is_empty() {
+        print!("{}", plut_report::human::render(&suppressed));
+    }
+
+    if cli.fix.fix {
+        let report = fix::apply_root(
+            root,
+            &root_findings,
+            fix::Options {
+                write: cli.fix.fix_write,
+                allow_migration: cli.fix.allow_migration,
+            },
+        )?;
+        if !report.messages.is_empty() || report.applied > 0 {
+            report.print();
+        }
+    }
+
+    baseline::stabilize(&mut root_findings, root);
+    Ok((root_findings, project.files.len(), suppressed.len()))
+}
+
+fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
+    left.path
+        .cmp(&right.path)
+        .then(left.span.start.cmp(&right.span.start))
+        .then(left.line.cmp(&right.line))
+}
+
+/// Write the current findings as the new baseline.
+fn write_baseline(cli: &Cli, findings: &[Finding]) -> Result<(), plut_core::Error> {
+    let path = cli
+        .baseline
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("plut-baseline.json"));
+    let document = baseline::Baseline::from_findings(findings);
+    document
+        .write(&path)
+        .map_err(|source| plut_core::Error::Write {
+            path: path.clone(),
+            source,
+        })?;
+    println!("wrote {} findings to {}", findings.len(), path.display());
+    Ok(())
+}
+
+/// Split the findings into the ones covered by the baseline and the ones that are not.
+fn apply_baseline(cli: &Cli, findings: Vec<Finding>) -> Result<Baselined, plut_core::Error> {
+    let path = cli
+        .baseline
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("plut-baseline.json"));
+    let frozen = baseline::Baseline::load(&path).map_err(|source| plut_core::Error::Read {
+        path: path.clone(),
+        source,
+    })?;
+
+    Ok(findings.into_iter().partition(|finding| {
+        frozen
+            .as_ref()
+            .is_some_and(|baseline| baseline.contains(finding))
+    }))
+}
+
 fn emit(
     format: plut_report::Format,
     files: usize,
-    findings: &[plut_core::Finding],
+    findings: &[Finding],
     tally: &Tally,
     elapsed: std::time::Duration,
 ) {

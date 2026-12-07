@@ -4,6 +4,8 @@
 //! show that they still fire on the shapes they exist for, and stay quiet on
 //! the closest false-positive neighbours.
 
+#![expect(clippy::expect_used, reason = "test fixtures fail loudly")]
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

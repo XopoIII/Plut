@@ -15,7 +15,7 @@ pub fn render(findings: &[Finding]) -> String {
     out.push_str("| --- | --- | --- | ---: | --- |\n");
 
     for finding in findings {
-        writeln!(
+        let _ = writeln!(
             out,
             "| `{}` | {} | `{}` | {} | {} |",
             escape(&finding.rule),
@@ -23,8 +23,7 @@ pub fn render(findings: &[Finding]) -> String {
             escape(&finding.path.to_string_lossy()),
             finding.line,
             escape(&finding.message)
-        )
-        .expect("writing to a String cannot fail");
+        );
     }
     out
 }

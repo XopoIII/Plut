@@ -6,6 +6,7 @@
 
 mod flow;
 mod resolver;
+mod taint;
 
 use std::collections::BTreeSet;
 
@@ -171,9 +172,8 @@ pub(crate) fn check(
     let initial = flow::initial_state(&semantics);
     let mut sources = BTreeSet::new();
     flow::seed_sources(top, &mut sources, &resolver, &semantics);
-    flow::analyze(
-        ctx, meta, kind, &semantics, top, initial, &sources, &resolver, &mut out, &mut seen,
-    );
+    let script = flow::ScriptCtx::new(ctx, meta, kind, &semantics, &resolver);
+    flow::analyze(&script, top, initial, &sources, &mut out, &mut seen);
 
     for body in &collector.functions {
         let mut initial = flow::initial_state(&semantics);
@@ -183,14 +183,10 @@ pub(crate) fn check(
         let mut sources = BTreeSet::new();
         flow::seed_sources(body.block(), &mut sources, &resolver, &semantics);
         flow::analyze(
-            ctx,
-            meta,
-            kind,
-            &semantics,
+            &script,
             body.block(),
             initial,
             &sources,
-            &resolver,
             &mut out,
             &mut seen,
         );

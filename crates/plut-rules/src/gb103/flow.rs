@@ -200,11 +200,10 @@ fn requires(
     out
 }
 
-fn push(
-    queue: &mut VecDeque<Work>,
-    seen: &mut HashSet<(usize, usize, String, (usize, usize))>,
-    work: Work,
-) {
+/// A visited `(file, start, parameter, origin)` tuple.
+type Seen = HashSet<(usize, usize, String, (usize, usize))>;
+
+fn push(queue: &mut VecDeque<Work>, seen: &mut Seen, work: Work) {
     for param in &work.params {
         if seen.insert((work.file, work.start, param.clone(), work.origin)) {
             queue.push_back(Work {

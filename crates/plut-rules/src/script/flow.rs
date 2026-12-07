@@ -3,13 +3,14 @@ use std::collections::BTreeSet;
 use plut_core::Finding;
 use plut_syntax::full_moon::ast::{
     Assignment, Block, Expression, Field, FunctionBody, FunctionCall, LocalAssignment, Parameter,
-    Stmt, Var,
+    Stmt,
 };
 use plut_syntax::full_moon::node::Node as FullMoonNode;
 use plut_syntax::full_moon::visitors::{Visit, Visitor};
-use plut_taint::{Binding, Cfg, Node as CfgNode, State, TaintValue, condition, transfer};
+use plut_taint::{Binding, Cfg, Node as CfgNode, State, TaintValue, condition};
 
 use super::resolver::{Resolver, arguments};
+use super::taint::{expression_tainted, has, is_source};
 use super::{SOURCE_TAGS, ScriptKind, Semantics, push};
 use crate::{FileCtx, RuleMeta};
 
@@ -33,16 +34,39 @@ pub(super) fn seed_parameter(state: &mut State, body: &FunctionBody) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The immutable context shared by the script checks.
+#[derive(Clone, Copy)]
+pub(super) struct ScriptCtx<'a> {
+    pub(super) ctx: &'a FileCtx<'a>,
+    pub(super) meta: &'static RuleMeta,
+    pub(super) kind: ScriptKind,
+    pub(super) semantics: &'a Semantics,
+    pub(super) resolver: &'a Resolver,
+}
+
+impl<'a> ScriptCtx<'a> {
+    pub(super) fn new(
+        ctx: &'a FileCtx<'a>,
+        meta: &'static RuleMeta,
+        kind: ScriptKind,
+        semantics: &'a Semantics,
+        resolver: &'a Resolver,
+    ) -> Self {
+        Self {
+            ctx,
+            meta,
+            kind,
+            semantics,
+            resolver,
+        }
+    }
+}
+
 pub(super) fn analyze(
-    ctx: &FileCtx<'_>,
-    meta: &'static RuleMeta,
-    kind: ScriptKind,
-    semantics: &Semantics,
+    script: &ScriptCtx<'_>,
     block: &Block,
     initial: State,
     sources: &BTreeSet<String>,
-    resolver: &Resolver,
     out: &mut Vec<Finding>,
     seen: &mut BTreeSet<(usize, usize)>,
 ) {
@@ -68,66 +92,45 @@ pub(super) fn analyze(
 
         match stmt {
             Stmt::FunctionCall(call) => {
-                check_call(ctx, meta, kind, semantics, call, state, resolver, out, seen);
+                check_call(script, call, state, out, seen);
             }
             Stmt::LocalAssignment(assignment) => {
                 for expression in assignment.expressions() {
-                    check_expression(
-                        ctx, meta, kind, semantics, expression, state, resolver, out, seen,
-                    );
+                    check_expression(script, expression, state, out, seen);
                 }
             }
             Stmt::Assignment(assignment) => {
                 for expression in assignment.expressions() {
-                    check_expression(
-                        ctx, meta, kind, semantics, expression, state, resolver, out, seen,
-                    );
+                    check_expression(script, expression, state, out, seen);
                 }
             }
             Stmt::CompoundAssignment(assignment) => {
-                check_expression(
-                    ctx,
-                    meta,
-                    kind,
-                    semantics,
-                    assignment.rhs(),
-                    state,
-                    resolver,
-                    out,
-                    seen,
-                );
+                check_expression(script, assignment.rhs(), state, out, seen);
             }
             _ => {}
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn check_expression(
-    ctx: &FileCtx<'_>,
-    meta: &'static RuleMeta,
-    kind: ScriptKind,
-    semantics: &Semantics,
+    script: &ScriptCtx<'_>,
     expression: &Expression,
     state: &State,
-    resolver: &Resolver,
     out: &mut Vec<Finding>,
     seen: &mut BTreeSet<(usize, usize)>,
 ) {
     match expression {
         Expression::FunctionCall(call) => {
-            check_call(ctx, meta, kind, semantics, call, state, resolver, out, seen);
+            check_call(script, call, state, out, seen);
         }
         Expression::Parentheses { expression, .. }
         | Expression::TypeAssertion { expression, .. }
         | Expression::UnaryOperator { expression, .. } => {
-            check_expression(
-                ctx, meta, kind, semantics, expression, state, resolver, out, seen,
-            );
+            check_expression(script, expression, state, out, seen);
         }
         Expression::BinaryOperator { lhs, rhs, .. } => {
-            check_expression(ctx, meta, kind, semantics, lhs, state, resolver, out, seen);
-            check_expression(ctx, meta, kind, semantics, rhs, state, resolver, out, seen);
+            check_expression(script, lhs, state, out, seen);
+            check_expression(script, rhs, state, out, seen);
         }
         Expression::TableConstructor(table) => {
             for field in table.fields() {
@@ -139,9 +142,7 @@ fn check_expression(
                     _ => None,
                 };
                 if let Some(value) = value {
-                    check_expression(
-                        ctx, meta, kind, semantics, value, state, resolver, out, seen,
-                    );
+                    check_expression(script, value, state, out, seen);
                 }
             }
         }
@@ -149,18 +150,20 @@ fn check_expression(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn check_call(
-    ctx: &FileCtx<'_>,
-    meta: &'static RuleMeta,
-    kind: ScriptKind,
-    semantics: &Semantics,
+    script: &ScriptCtx<'_>,
     call: &FunctionCall,
     state: &State,
-    resolver: &Resolver,
     out: &mut Vec<Finding>,
     seen: &mut BTreeSet<(usize, usize)>,
 ) {
+    let ScriptCtx {
+        ctx,
+        meta,
+        kind,
+        semantics,
+        resolver,
+    } = *script;
     let path = resolver.call_path(call);
     let arguments = arguments(call);
     let tainted = |index: usize| {
@@ -344,105 +347,6 @@ impl Visitor for Seeder<'_> {
             }
         }
     }
-}
-
-fn expression_tainted(
-    expression: &Expression,
-    state: &State,
-    resolver: &Resolver,
-    semantics: &Semantics,
-) -> bool {
-    if is_sanitizer(expression, resolver, semantics) {
-        return false;
-    }
-    if is_source(expression, resolver, semantics)
-        || transfer::expression(expression, state).is_tainted()
-    {
-        return true;
-    }
-    let mut visitor = Tainted {
-        state,
-        resolver,
-        found: false,
-    };
-    expression.visit(&mut visitor);
-    visitor.found
-}
-
-struct Tainted<'a> {
-    state: &'a State,
-    resolver: &'a Resolver,
-    found: bool,
-}
-
-impl Visitor for Tainted<'_> {
-    fn visit_var(&mut self, variable: &Var) {
-        if self.found {
-            return;
-        }
-        let path = self.resolver.var_path(variable);
-        if path.is_empty() {
-            return;
-        }
-        if self.state.get(&Binding::new(path.as_str())).is_tainted() {
-            self.found = true;
-            return;
-        }
-        if let Some(root) = path.split('.').next()
-            && self.state.get(&Binding::new(root)).is_tainted()
-        {
-            self.found = true;
-        }
-    }
-}
-
-fn is_source(expression: &Expression, resolver: &Resolver, semantics: &Semantics) -> bool {
-    match expression {
-        Expression::Var(variable) => has(&semantics.source_vars, &resolver.var_path(variable)),
-        Expression::FunctionCall(call) => {
-            if is_sanitizer(expression, resolver, semantics) {
-                return false;
-            }
-            has(&semantics.source_calls, &resolver.call_path(call))
-                || arguments(call)
-                    .into_iter()
-                    .any(|argument| is_source(argument, resolver, semantics))
-        }
-        Expression::Parentheses { expression, .. }
-        | Expression::TypeAssertion { expression, .. }
-        | Expression::UnaryOperator { expression, .. } => {
-            is_source(expression, resolver, semantics)
-        }
-        Expression::BinaryOperator { lhs, rhs, .. } => {
-            is_source(lhs, resolver, semantics) || is_source(rhs, resolver, semantics)
-        }
-        Expression::TableConstructor(table) => table.fields().iter().any(|field| {
-            let value = match field {
-                Field::NameKey { value, .. } | Field::ExpressionKey { value, .. } => {
-                    Some(value.as_ref())
-                }
-                Field::NoKey(value) => Some(value),
-                _ => None,
-            };
-            value.is_some_and(|value| is_source(value, resolver, semantics))
-        }),
-        _ => false,
-    }
-}
-
-fn is_sanitizer(expression: &Expression, resolver: &Resolver, semantics: &Semantics) -> bool {
-    match expression {
-        Expression::FunctionCall(call) => has(&semantics.sanitizers, &resolver.call_path(call)),
-        Expression::Parentheses { expression, .. }
-        | Expression::TypeAssertion { expression, .. } => {
-            is_sanitizer(expression, resolver, semantics)
-        }
-        _ => false,
-    }
-}
-
-fn has(values: &[String], value: &str) -> bool {
-    values.iter().any(|entry| entry == value)
 }
 
 pub(super) struct Bodies<'a> {

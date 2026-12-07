@@ -1,0 +1,293 @@
+//! The worklist that walks a project's handlers and seeds callees.
+//!
+//! `run_pass` owns the queue loop; each helper below makes one decision, so no single
+//! function carries the whole traversal.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use plut_core::Finding;
+use plut_syntax::full_moon::ast::{Expression, FunctionBody, FunctionCall};
+use plut_taint::{Binding, Cfg, Node, State, TaintValue, condition, transfer};
+
+use super::seed::{enqueue_closure, start};
+use super::{Key, Pass, Seed, Work, call_arguments, calls_in_node, is_guarded, return_taint};
+use crate::FileCtx;
+use crate::gb113::cross;
+
+pub(super) fn run_pass<F>(
+    pass: &Pass<'_>,
+    seeds: &mut BTreeMap<Key, Seed>,
+    queue: &mut VecDeque<Work>,
+    mut sink: Option<&mut F>,
+    collected: &mut BTreeMap<String, TaintValue>,
+) -> Vec<Finding>
+where
+    F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
+{
+    let mut out = Vec::new();
+
+    while let Some(work) = queue.pop_front() {
+        let Work {
+            key,
+            name,
+            body,
+            mut state,
+            guarded,
+            origins,
+        } = work;
+        let Some(item) = pass.data.get(key.file).and_then(Option::as_ref) else {
+            continue;
+        };
+
+        let ctx = FileCtx {
+            file: &item.source,
+            parsed: &item.parsed,
+            dependencies: &pass.project.dependencies,
+        };
+        if let Some(summaries) = pass.summaries {
+            state.set_summaries(summaries.clone());
+        }
+        let cfg = Cfg::build_with_player(body.block(), state.player().cloned());
+        let states = cfg.analyze(state);
+
+        if let Some(name) = &name {
+            collect_return(collected, name, &cfg, &states);
+        }
+
+        for (id, state) in states.iter().enumerate() {
+            let Some(state) = state else {
+                continue;
+            };
+            let cursor = Cursor {
+                file: key.file,
+                guarded,
+                body: &body,
+                origins: &origins,
+                state,
+            };
+
+            out.extend(emit_findings(sink.as_deref_mut(), &ctx, &cfg, id, &cursor));
+
+            for call in calls_in_node(cfg.node(id)) {
+                for argument in call_arguments(&call) {
+                    enqueue_argument_closure(&cursor, argument, pass, seeds, queue);
+                }
+
+                seed_call(&cursor, &call, pass, seeds, queue);
+            }
+        }
+    }
+
+    out
+}
+
+/// The per-node context shared by the helpers below.
+struct Cursor<'a> {
+    file: usize,
+    guarded: bool,
+    body: &'a FunctionBody,
+    origins: &'a BTreeSet<usize>,
+    state: &'a State,
+}
+
+/// Emit the findings for one CFG node, if a sink is installed.
+fn emit_findings<F>(
+    sink: Option<&mut F>,
+    ctx: &FileCtx<'_>,
+    cfg: &Cfg<'_>,
+    id: usize,
+    cursor: &Cursor<'_>,
+) -> Vec<Finding>
+where
+    F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
+{
+    let Some(sink) = sink else {
+        return Vec::new();
+    };
+    sink(
+        ctx,
+        cfg.node(id),
+        cursor.state,
+        cursor.guarded,
+        cursor.origins,
+    )
+}
+
+/// Join one function's return taint into its summary.
+fn collect_return(
+    collected: &mut BTreeMap<String, TaintValue>,
+    name: &str,
+    cfg: &Cfg<'_>,
+    states: &[Option<State>],
+) {
+    let returned = return_taint(cfg, states);
+    collected
+        .entry(name.to_owned())
+        .and_modify(|value| *value = value.join(returned))
+        .or_insert(returned);
+}
+
+/// A closure argument captures the caller's state, so it is queued even without a call target.
+fn enqueue_argument_closure(
+    cursor: &Cursor<'_>,
+    argument: &Expression,
+    pass: &Pass<'_>,
+    seeds: &mut BTreeMap<Key, Seed>,
+    queue: &mut VecDeque<Work>,
+) {
+    let Expression::Function(function) = argument else {
+        return;
+    };
+    let body = function.body().clone();
+    let guarded = cursor.guarded
+        || pass
+            .body_ownership
+            .is_some_and(|sanitizers| crate::guard::has_ownership_check(&body, sanitizers));
+    enqueue_closure(
+        cursor.file,
+        body,
+        cursor.state.clone(),
+        guarded,
+        cursor.origins.clone(),
+        seeds,
+        queue,
+    );
+}
+
+/// Resolve one call and seed the callee's parameters from the caller's state.
+fn seed_call(
+    cursor: &Cursor<'_>,
+    call: &FunctionCall,
+    pass: &Pass<'_>,
+    seeds: &mut BTreeMap<Key, Seed>,
+    queue: &mut VecDeque<Work>,
+) {
+    let Some(info) = cross::call_info(call, &[]) else {
+        return;
+    };
+    let Some((target, function)) = cross::resolve_call(pass.data, pass.fields, cursor.file, &info)
+    else {
+        return;
+    };
+
+    let (mut next, mut seeded) = callee_state(function, cursor.state);
+    for (position, argument) in call_arguments(call).iter().enumerate() {
+        seed_parameter(
+            &mut next,
+            &mut seeded,
+            function,
+            &info,
+            position,
+            argument,
+            cursor,
+        );
+    }
+    if !seeded {
+        return;
+    }
+
+    let key = Key {
+        file: target,
+        start: start(&function.body),
+    };
+    let guarded = is_guarded(
+        cursor.guarded,
+        cursor.body,
+        function,
+        pass.body_ownership,
+        call,
+    );
+    record_seed(seeds, queue, key, &next, guarded, cursor, function);
+}
+
+/// The initial state for a callee: closures keep the caller's locals, named functions start clean.
+fn callee_state(function: &cross::Function, state: &State) -> (State, bool) {
+    if function.closure {
+        let mut captured = state.clone();
+        for parameter in &function.params {
+            captured.clear(&Binding::new(parameter.clone()));
+        }
+        (captured, true)
+    } else {
+        (State::default(), false)
+    }
+}
+
+/// Bind one tainted argument to the matching callee parameter.
+fn seed_parameter(
+    next: &mut State,
+    seeded: &mut bool,
+    function: &cross::Function,
+    info: &cross::Call,
+    position: usize,
+    argument: &Expression,
+    cursor: &Cursor<'_>,
+) {
+    let taint = transfer::expression(argument, cursor.state);
+    if !taint.is_tainted() {
+        return;
+    }
+
+    // A method call receives the receiver as the implicit first parameter.
+    let slot = if info.method.is_some() {
+        position + 1
+    } else {
+        position
+    };
+    let Some(name) = function.params.get(slot) else {
+        return;
+    };
+
+    let parameter = Binding::new(name.clone());
+    next.assign(&parameter, TaintValue::tainted(taint.tags));
+
+    // A check in the caller still protects the callee parameter.
+    if let Some(binding) = condition::binding_of(argument) {
+        next.copy_sanitizers_from(cursor.state, &binding, &parameter);
+    }
+
+    *seeded = true;
+}
+
+/// Merge a new callee state into the seed map and queue the callee when anything changed.
+fn record_seed(
+    seeds: &mut BTreeMap<Key, Seed>,
+    queue: &mut VecDeque<Work>,
+    key: Key,
+    next: &State,
+    guarded: bool,
+    cursor: &Cursor<'_>,
+    function: &cross::Function,
+) {
+    let changed = if let Some(existing) = seeds.get_mut(&key) {
+        let state_changed = existing.state.join(next);
+        let guard_changed = existing.guarded && !guarded;
+        existing.guarded &= guarded;
+        let before = existing.origins.len();
+        existing.origins.extend(cursor.origins.iter().copied());
+        let origin_changed = existing.origins.len() != before;
+        state_changed || guard_changed || origin_changed
+    } else {
+        seeds.insert(
+            key,
+            Seed {
+                state: next.clone(),
+                guarded,
+                origins: cursor.origins.clone(),
+            },
+        );
+        true
+    };
+
+    if changed {
+        let seed = &seeds[&key];
+        queue.push_back(Work {
+            key,
+            name: Some(function.name.clone()),
+            body: function.body.clone(),
+            state: seed.state.clone(),
+            guarded: seed.guarded,
+            origins: seed.origins.clone(),
+        });
+    }
+}

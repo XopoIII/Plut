@@ -28,7 +28,16 @@ pre-commit:
       glob: "{Cargo.lock,deny.toml,*Cargo.toml}"
       run: cargo deny check
 
+    cargo-machete:
+      glob: "{Cargo.lock,*Cargo.toml}"
+      # Unused dependencies are invisible to the compiler and to cargo-deny.
+      run: cargo machete
+
 pre-push:
   commands:
     tests:
       run: cargo nextest run --workspace --all-features --locked
+
+    doc-tests:
+      # nextest does not run doctests, so they get their own command.
+      run: cargo test --doc --workspace --all-features --locked

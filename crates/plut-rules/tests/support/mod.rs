@@ -1,5 +1,7 @@
 //! Shared fixture for the cross-module rule tests.
 
+#![expect(clippy::expect_used, reason = "test fixtures fail loudly")]
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};

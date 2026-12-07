@@ -4,6 +4,8 @@
 //! the code is rewritten here as a minimal fixture. The point is calibration: the BAD
 //! shape must produce a finding, and the GOOD shape must not.
 
+#![expect(clippy::expect_used, reason = "test fixtures fail loudly")]
+
 use plut_core::{FileKind, RunContext, SourceFile};
 use plut_rules::gb105::Gb105;
 use plut_rules::gb110::Gb110;

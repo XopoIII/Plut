@@ -103,7 +103,10 @@ fn collect(idl: &Idl, path: &std::path::Path, events: &mut BTreeMap<String, Even
     }
 }
 
-fn shape(idl: &Idl, data: &Data) -> Option<(Shape, BTreeMap<String, String>)> {
+/// A resolved shape and the field types it carries.
+type ShapeAndFields = (Shape, BTreeMap<String, String>);
+
+fn shape(idl: &Idl, data: &Data) -> Option<ShapeAndFields> {
     match data {
         Data::None => None,
         Data::Named(name) => idl

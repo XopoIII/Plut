@@ -31,7 +31,10 @@ pub fn is_generated(path: &Path) -> bool {
         return false;
     };
 
-    is_generated_head(&String::from_utf8_lossy(&buffer[..read]))
+    let Some(head) = buffer.get(..read) else {
+        return false;
+    };
+    is_generated_head(&String::from_utf8_lossy(head))
 }
 
 fn is_generated_head(head: &str) -> bool {

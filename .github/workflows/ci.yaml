@@ -63,6 +63,20 @@ jobs:
       - name: Dependency policy
         run: cargo deny check
 
+  machete:
+    name: Unused dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@cargo-machete
+
+      - name: Unused dependencies
+        run: cargo machete
+
   docs:
     name: Build the docs site
     runs-on: ubuntu-latest
@@ -146,6 +160,11 @@ jobs:
 
       - name: Test
         run: cargo nextest run --workspace --no-fail-fast --locked --all-features --target ${{ matrix.cargo-target }}
+
+      - name: Doc tests
+        if: matrix.cargo-target == 'x86_64-unknown-linux-gnu'
+        # nextest does not run doctests, so they get their own command.
+        run: cargo test --doc --workspace --locked --all-features --target ${{ matrix.cargo-target }}
 
       - name: CLI smoke
         if: matrix.cargo-target == 'x86_64-unknown-linux-gnu'

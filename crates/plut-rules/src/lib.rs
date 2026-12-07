@@ -71,7 +71,7 @@ pub use flow::Coverage;
 #[must_use]
 pub fn trust_boundary_coverage(
     project: &plut_core::Project,
-    sources: &[(plut_core::SourceFile, plut_syntax::LexedFile)],
+    sources: &[(SourceFile, plut_syntax::LexedFile)],
     extra_sinks: &[String],
 ) -> Coverage {
     flow::coverage(project, sources, extra_sinks)

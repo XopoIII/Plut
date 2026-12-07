@@ -182,8 +182,7 @@ fn scan(path: &Path) -> Result<Value, String> {
     let root =
         std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let config = Config::load(None, &root).map_err(|error| error.to_string())?;
-    let project =
-        plut_core::Project::load(&root, &config, None, true).map_err(|error| error.to_string())?;
+    let project = Project::load(&root, &config, None, true).map_err(|error| error.to_string())?;
     let targets = config
         .project
         .targets

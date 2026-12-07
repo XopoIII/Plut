@@ -4,6 +4,8 @@
 //! the shapes it exists for; this one shows that the guard, and not the surrounding
 //! code, is what silences it.
 
+#![expect(clippy::expect_used, reason = "test fixtures fail loudly")]
+
 use plut_core::{FileKind, RunContext, SourceFile};
 use plut_rules::gb110::Gb110;
 use plut_rules::gb111::Gb111;

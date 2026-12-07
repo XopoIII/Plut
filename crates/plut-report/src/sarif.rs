@@ -81,11 +81,13 @@ fn rule(info: &RuleInfo) -> Value {
 }
 
 fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
-    let mut result = json!({
-        "ruleId": finding.rule,
-        "level": level(finding.severity),
-        "message": { "text": finding.message },
-        "locations": [{
+    let mut result = serde_json::Map::new();
+    result.insert("ruleId".to_owned(), json!(finding.rule));
+    result.insert("level".to_owned(), json!(level(finding.severity)));
+    result.insert("message".to_owned(), json!({ "text": finding.message }));
+    result.insert(
+        "locations".to_owned(),
+        json!([{
             "physicalLocation": {
                 "artifactLocation": { "uri": finding.path.to_string_lossy() },
                 "region": {
@@ -95,17 +97,20 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
                     "endOffset": finding.span.end,
                 }
             }
-        }],
-    });
+        }]),
+    );
 
     if let Some(position) = rule_index.get(finding.rule.as_str()) {
-        result["ruleIndex"] = Value::from(*position);
+        result.insert("ruleIndex".to_owned(), Value::from(*position));
     }
     if let Some(context) = &finding.context_hash {
-        result["partialFingerprints"] = json!({
-            "primaryLocationLineHash": context,
-            "plut/v1": format!("{}:{}:{context}", finding.rule, finding.path.to_string_lossy()),
-        });
+        result.insert(
+            "partialFingerprints".to_owned(),
+            json!({
+                "primaryLocationLineHash": context,
+                "plut/v1": format!("{}:{}:{context}", finding.rule, finding.path.to_string_lossy()),
+            }),
+        );
     }
 
     let mut properties = serde_json::Map::new();
@@ -137,10 +142,10 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
         properties.insert("remediation".to_owned(), Value::String(remediation.clone()));
     }
     if !properties.is_empty() {
-        result["properties"] = Value::Object(properties);
+        result.insert("properties".to_owned(), Value::Object(properties));
     }
 
-    result
+    Value::Object(result)
 }
 
 const fn level(severity: Severity) -> &'static str {

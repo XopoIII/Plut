@@ -6,7 +6,7 @@
 //! becomes the file itself, `.Parent` walks up a directory, and the result is tried with
 //! the Luau extensions.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use plut_core::{Alias, Project, SourceFile};
@@ -60,9 +60,9 @@ const SERVICES: &[&str] = &[
 
 /// Every way a `require` argument can name a file.
 pub(crate) struct Index<'a> {
-    by_instance: HashMap<String, usize>,
-    by_relative: HashMap<PathBuf, usize>,
-    by_absolute: HashMap<PathBuf, usize>,
+    by_instance: BTreeMap<String, usize>,
+    by_relative: BTreeMap<PathBuf, usize>,
+    by_absolute: BTreeMap<PathBuf, usize>,
     aliases: &'a [Alias],
     root: &'a Path,
     files: &'a [&'a SourceFile],
@@ -71,9 +71,9 @@ pub(crate) struct Index<'a> {
 impl<'a> Index<'a> {
     /// Index the project's files for `require` lookup.
     pub(crate) fn build(project: &'a Project, files: &'a [&'a SourceFile]) -> Self {
-        let mut by_instance = HashMap::new();
-        let mut by_relative = HashMap::new();
-        let mut by_absolute = HashMap::new();
+        let mut by_instance = BTreeMap::new();
+        let mut by_relative = BTreeMap::new();
+        let mut by_absolute = BTreeMap::new();
 
         for (position, file) in files.iter().enumerate() {
             if !file.instance_path.is_empty() {
