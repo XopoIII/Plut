@@ -10,7 +10,9 @@ use plut_syntax::full_moon::ast::{Expression, FunctionBody, FunctionCall};
 use plut_taint::{Binding, Cfg, Node, State, TaintValue, condition, transfer};
 
 use super::seed::{enqueue_closure, start};
-use super::{Key, Pass, Seed, Work, call_arguments, calls_in_node, is_guarded, return_taint};
+use super::{
+    Key, Pass, Seed, Summary, Work, call_arguments, calls_in_node, is_guarded, return_taint,
+};
 use crate::FileCtx;
 use crate::gb113::cross;
 
@@ -19,7 +21,7 @@ pub(super) fn run_pass<F>(
     seeds: &mut BTreeMap<Key, Seed>,
     queue: &mut VecDeque<Work>,
     mut sink: Option<&mut F>,
-    collected: &mut BTreeMap<String, TaintValue>,
+    collected: &mut BTreeMap<Key, Summary>,
 ) -> Vec<Finding>
 where
     F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
@@ -45,13 +47,13 @@ where
             dependencies: &pass.project.dependencies,
         };
         if let Some(summaries) = pass.summaries {
-            state.set_summaries(summaries.clone());
+            state.set_summaries(summaries.for_file(key.file));
         }
         let cfg = Cfg::build_with_player(body.block(), state.player().cloned());
         let states = cfg.analyze(state);
 
         if let Some(name) = &name {
-            collect_return(collected, name, &cfg, &states);
+            collect_return(collected, key, name, &cfg, &states);
         }
 
         for (id, state) in states.iter().enumerate() {
@@ -115,16 +117,20 @@ where
 
 /// Join one function's return taint into its summary.
 fn collect_return(
-    collected: &mut BTreeMap<String, TaintValue>,
+    collected: &mut BTreeMap<Key, Summary>,
+    key: Key,
     name: &str,
     cfg: &Cfg<'_>,
     states: &[Option<State>],
 ) {
     let returned = return_taint(cfg, states);
     collected
-        .entry(name.to_owned())
-        .and_modify(|value| *value = value.join(returned))
-        .or_insert(returned);
+        .entry(key)
+        .and_modify(|summary| summary.value = summary.value.join(returned))
+        .or_insert_with(|| Summary {
+            name: name.to_owned(),
+            value: returned,
+        });
 }
 
 /// A closure argument captures the caller's state, so it is queued even without a call target.

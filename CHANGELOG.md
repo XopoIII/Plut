@@ -15,6 +15,9 @@
 
 ### Fixed
 
+- A return summary resolves per file: a helper name declared in several files is no
+  longer joined across unrelated functions, which could hide a tainted return or invent
+  one. A name declared once stays global; a duplicated name is dropped outside its file.
 - A baseline entry matches on the normalized source line, so an edit above a finding no
   longer unfreezes it. A v1 baseline still matches on the span.
 - SARIF results carry `partialFingerprints` and `ruleIndex`, so GitHub code scanning keeps

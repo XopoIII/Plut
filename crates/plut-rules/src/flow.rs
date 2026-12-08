@@ -67,6 +67,65 @@ struct Work {
     origins: BTreeSet<usize>,
 }
 
+/// A callee return summary with the name it was declared under.
+struct Summary {
+    name: String,
+    value: TaintValue,
+}
+
+/// The return summaries, resolved per file.
+///
+/// A name declared once is global. A name declared in several files resolves to the
+/// current file's declaration, and is dropped everywhere else rather than joined across
+/// unrelated functions: a joined summary can hide a tainted return, or invent one.
+#[derive(Debug, Default)]
+struct Summaries {
+    global: BTreeMap<String, TaintValue>,
+    local: BTreeMap<usize, BTreeMap<String, TaintValue>>,
+}
+
+/// The declarations that returned under one name.
+type Declarations<'a> = BTreeMap<&'a str, Vec<(Key, TaintValue)>>;
+
+impl Summaries {
+    fn new(collected: &BTreeMap<Key, Summary>) -> Self {
+        let mut by_name: Declarations<'_> = BTreeMap::new();
+        for (key, summary) in collected {
+            by_name
+                .entry(&summary.name)
+                .or_default()
+                .push((*key, summary.value));
+        }
+
+        let mut summaries = Self::default();
+        for (name, entries) in by_name {
+            if let [only] = entries.as_slice() {
+                summaries.global.insert(name.to_owned(), only.1);
+                continue;
+            }
+            for (key, value) in entries {
+                summaries
+                    .local
+                    .entry(key.file)
+                    .or_default()
+                    .entry(name.to_owned())
+                    .and_modify(|existing| *existing = existing.join(value))
+                    .or_insert(value);
+            }
+        }
+        summaries
+    }
+
+    /// The summaries visible from one file.
+    fn for_file(&self, file: usize) -> BTreeMap<String, TaintValue> {
+        let mut map = self.global.clone();
+        if let Some(local) = self.local.get(&file) {
+            map.extend(local.clone());
+        }
+        map
+    }
+}
+
 /// The immutable context shared by the two worklist passes.
 #[derive(Clone, Copy)]
 struct Pass<'a> {
@@ -74,7 +133,7 @@ struct Pass<'a> {
     project: &'a Project,
     fields: &'a BTreeMap<String, usize>,
     body_ownership: Option<&'a [String]>,
-    summaries: Option<&'a BTreeMap<String, TaintValue>>,
+    summaries: Option<&'a Summaries>,
 }
 
 /// Run `sink` over every node reachable from a remote handler. The sink returns the
@@ -147,8 +206,9 @@ where
     run_pass::<F>(&pass, &mut seeds, &mut queue, None, &mut collected);
     seeds = initial_seeds;
     queue = initial_queue;
+    let summaries = Summaries::new(&collected);
     let pass = Pass {
-        summaries: Some(&collected),
+        summaries: Some(&summaries),
         ..pass
     };
     let mut ignored = BTreeMap::new();
@@ -231,4 +291,87 @@ fn call_arguments(call: &FunctionCall) -> Vec<&Expression> {
     };
 
     arguments.iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use plut_taint::{Tags, TaintValue};
+
+    use super::{Key, Summaries, Summary};
+
+    fn key(file: usize, start: usize) -> Key {
+        Key { file, start }
+    }
+
+    fn summary(name: &str, value: TaintValue) -> Summary {
+        Summary {
+            name: name.to_owned(),
+            value,
+        }
+    }
+
+    #[test]
+    fn a_unique_name_is_global() {
+        let mut collected = BTreeMap::new();
+        collected.insert(
+            key(0, 10),
+            summary("getItem", TaintValue::tainted(Tags::NUMBER)),
+        );
+
+        let summaries = Summaries::new(&collected);
+        assert_eq!(
+            summaries.for_file(0).get("getItem"),
+            Some(&TaintValue::tainted(Tags::NUMBER))
+        );
+        assert_eq!(
+            summaries.for_file(1).get("getItem"),
+            Some(&TaintValue::tainted(Tags::NUMBER))
+        );
+    }
+
+    #[test]
+    fn a_duplicated_name_resolves_to_the_current_file() {
+        let mut collected = BTreeMap::new();
+        collected.insert(
+            key(0, 10),
+            summary("get", TaintValue::tainted(Tags::NUMBER)),
+        );
+        collected.insert(key(1, 20), summary("get", TaintValue::CLEAN));
+
+        let summaries = Summaries::new(&collected);
+        assert_eq!(
+            summaries.for_file(0).get("get"),
+            Some(&TaintValue::tainted(Tags::NUMBER))
+        );
+        assert_eq!(summaries.for_file(1).get("get"), Some(&TaintValue::CLEAN));
+    }
+
+    #[test]
+    fn a_duplicated_name_without_a_local_definition_is_dropped() {
+        let mut collected = BTreeMap::new();
+        collected.insert(key(0, 10), summary("get", TaintValue::CLEAN));
+        collected.insert(key(1, 20), summary("get", TaintValue::CLEAN));
+
+        let summaries = Summaries::new(&collected);
+        assert!(!summaries.for_file(2).contains_key("get"));
+    }
+
+    #[test]
+    fn definitions_in_one_file_are_joined() {
+        let mut collected = BTreeMap::new();
+        collected.insert(key(0, 10), summary("get", TaintValue::CLEAN));
+        collected.insert(
+            key(0, 40),
+            summary("get", TaintValue::tainted(Tags::NUMBER)),
+        );
+        collected.insert(key(1, 20), summary("get", TaintValue::CLEAN));
+
+        let summaries = Summaries::new(&collected);
+        assert_eq!(
+            summaries.for_file(0).get("get"),
+            Some(&TaintValue::tainted(Tags::NUMBER))
+        );
+    }
 }

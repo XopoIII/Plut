@@ -59,6 +59,22 @@ fn an_unknown_call_is_maybe_tainted() {
 }
 
 #[test]
+fn an_alias_of_the_player_stays_self_owned() {
+    let mut state = State::default();
+    let player = Binding::from("player");
+    state.set_player(player.clone());
+    state.assign(&player, TaintValue::tagged(Tags::SELF | Tags::INSTANCE));
+
+    // local p = player
+    state.assign(
+        &Binding::from("p"),
+        expression(&expression_of("player"), &state),
+    );
+
+    assert!(state.self_owned(&Binding::from("p.leaderstats.Coins")));
+}
+
+#[test]
 fn the_player_backpack_is_self_owned() {
     let mut state = State::default();
     let player = Binding::from("player");
