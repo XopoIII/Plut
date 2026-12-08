@@ -1,10 +1,14 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use plut_core::{Config, FileKind, Finding, ModelSource, Project, RunContext, SourceFile, Target};
 
-use super::span_for;
+use super::finding::span_for;
+
+/// Parallel tests share a clock; a counter keeps their temporary roots distinct.
+static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
 
 const RULE: &str = r#"
 return {
@@ -118,8 +122,11 @@ fn run_custom(
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
-    let root =
-        std::env::temp_dir().join(format!("plut-custom-test-{}-{nanos}", std::process::id()));
+    let sequence = NEXT_ROOT.fetch_add(1, Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!(
+        "plut-custom-test-{}-{nanos}-{sequence}",
+        std::process::id()
+    ));
     let rules = root.join(".plut/rules");
     let file = root.join(relative);
     std::fs::create_dir_all(&rules).expect("rules dir");
@@ -213,6 +220,33 @@ fn runs_a_taint_rule_when_the_runtime_has_an_ast() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule, "C101");
     assert_eq!(findings[0].message, "tainted value reaches print");
+}
+
+#[test]
+fn an_included_directory_contributes_rules() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let sequence = NEXT_ROOT.fetch_add(1, Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!(
+        "plut-discover-test-{}-{nanos}-{sequence}",
+        std::process::id()
+    ));
+    let main = root.join(".plut/rules");
+    let pack = root.join("vendor/rules");
+    std::fs::create_dir_all(&main).expect("main rules");
+    std::fs::create_dir_all(&pack).expect("pack");
+    std::fs::write(main.join("local.luau"), "return {}\n").expect("local rule");
+    std::fs::write(pack.join("packed.luau"), "return {}\n").expect("packed rule");
+
+    let mut config = Config::default();
+    config.custom.include = vec!["vendor/rules".to_owned()];
+    let rules = super::discover(&root, &config);
+    assert_eq!(rules.len(), 2);
+    assert!(rules.iter().any(|rule| rule.ends_with("local.luau")));
+    assert!(rules.iter().any(|rule| rule.ends_with("packed.luau")));
+
+    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]

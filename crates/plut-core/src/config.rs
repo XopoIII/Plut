@@ -115,6 +115,8 @@ impl Default for Gb117Options {
 pub struct CustomConfig {
     /// Directory of `*.luau` rule files, relative to the project root.
     pub dir: String,
+    /// Extra rule directories, relative to the project root, such as a vendored pack.
+    pub include: Vec<String>,
     /// The Luau runtime binary used to execute the rules.
     pub runtime: String,
     /// Seconds a custom-rule run may take before it is stopped.
@@ -125,6 +127,7 @@ impl Default for CustomConfig {
     fn default() -> Self {
         Self {
             dir: ".plut/rules".to_owned(),
+            include: Vec::new(),
             runtime: "luneblox".to_owned(),
             timeout: 60,
         }

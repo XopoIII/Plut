@@ -13,6 +13,7 @@ mod place;
 mod precision;
 mod project_cli;
 mod roots;
+mod rules;
 mod rules_cli;
 mod studio;
 mod suppress;
@@ -170,6 +171,8 @@ enum Command {
     Place(place::Args),
     /// Create a minimal plut.toml and a custom-rules directory.
     Init(init::Args),
+    /// Check, scaffold and test custom rules.
+    Rules(rules::Args),
 }
 
 fn main() -> ExitCode {
@@ -233,6 +236,7 @@ fn main() -> ExitCode {
                 }
             };
         }
+        Some(Command::Rules(args)) => return rules::run(args),
         None => {}
     }
 

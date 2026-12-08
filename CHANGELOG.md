@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.16.0 - 2026-12-09
+
+### Added
+
+- `plut rules new` scaffolds a custom rule from a token, AST or taint template, with an
+  optional fixture directory.
+- `plut rules check` loads and validates every custom rule without scanning the project,
+  in human or JSON form.
+- `plut rules test` runs each rule against `*.test/` fixtures and compares the findings to
+  `expected.json`; `--update` rewrites the expectation.
+- `[custom] include` adds vendored rule directories, so a rule pack is checked and tested
+  with the project's own rules.
+- The custom-rule runner reports its protocol version, and the analyzer refuses a runner
+  that speaks a different one instead of interpreting an unknown shape.
+
 ## v2.15.0 - 2026-12-08
 
 ### Added

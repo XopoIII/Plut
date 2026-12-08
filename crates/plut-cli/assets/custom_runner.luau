@@ -460,11 +460,27 @@ local function normalize(item, file, rule)
 	}
 end
 
+local function summary(rule)
+	return {
+		id = rule.id,
+		name = rule.name,
+		severity = rule.severity,
+		confidence = rule.confidence,
+		cwe = rule.cwe,
+		contexts = rule.contexts,
+		targets = rule.targets,
+		requires = rule.requires,
+		path = rule.path,
+	}
+end
+
 local manifest = serde.decode("json", fs.readFile(process.args[1]))
+local mode = manifest.mode or "scan"
 local findings = {}
 local errors = {}
 local skipped = {}
 local rules = {}
+local summaries = {}
 local seen = {}
 local project_targets = manifest.targets or { "roblox" }
 
@@ -483,12 +499,13 @@ for _, path in manifest.rules do
 			})
 		else
 			seen[rule.id] = path
+			table.insert(summaries, summary(rule))
 			local supported, reason = supports(rule)
 			if manifest.switches[rule.id] == "off" then
 				table.insert(skipped, { rule = rule.id, reason = "disabled" })
 			elseif not supported then
 				table.insert(skipped, { rule = rule.id, reason = reason })
-			elseif not applies_target(rule, project_targets) then
+			elseif mode ~= "validate" and not applies_target(rule, project_targets) then
 				table.insert(skipped, { rule = rule.id, reason = "target" })
 			else
 				table.insert(rules, rule)
@@ -497,7 +514,7 @@ for _, path in manifest.rules do
 	end
 end
 
-for _, file in manifest.files do
+for _, file in (mode == "validate" and {} or manifest.files) do
 	local read, source = pcall(fs.readFile, file.path)
 	if not read then
 		table.insert(errors, { path = file.relative, message = "could not read: " .. tostring(source) })
@@ -541,7 +558,10 @@ end
 api._file = nil
 
 print(serde.encode("json", {
+	protocol = 2,
+	mode = mode,
 	findings = findings,
+	rules = summaries,
 	errors = errors,
 	capabilities = api.capabilities,
 	skipped = skipped,

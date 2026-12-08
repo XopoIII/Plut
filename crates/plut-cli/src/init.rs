@@ -29,6 +29,8 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
                     \n\
                     [custom]\n\
                     dir = \".plut/rules\"\n\
+                    # Extra directories, such as a vendored rule pack.\n\
+                    # include = [\"vendor/rules\"]\n\
                     runtime = \"luneblox\"\n\
                     timeout = 60\n";
         std::fs::write(&config, text).map_err(|source| plut_core::Error::Write {

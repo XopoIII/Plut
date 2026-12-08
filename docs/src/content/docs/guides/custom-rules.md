@@ -193,6 +193,84 @@ C001 = "off"
 
 `PLUT_ALL_RULES=1` does not change custom rules: it measures the built-in catalog.
 
+## Scaffold, check and test
+
+The `plut rules` commands cover the authoring loop. They use the same runtime and protocol
+as a scan, so a rule that passes here is the rule a scan runs.
+
+```sh
+# Create .plut/rules/no-print.luau and no-print.test/ in one step.
+plut rules new C001 --name "No Print" --fixture
+
+# Load and validate every rule without analyzing project files.
+plut rules check
+plut rules check .plut/rules/no-print.luau --format json
+```
+
+`rules new` accepts `--template token|ast|taint`, refuses to overwrite an existing file,
+and rejects a built-in `GB` id. Without `--dir` it writes to `[custom].dir`.
+
+`rules check` reports each rule id, name and severity, the runtime capabilities, and every
+load or validation error. It exits `0` when every rule loads, `1` when one does not, and
+`2` when the runtime cannot start.
+
+## Fixtures
+
+A fixture directory sits next to a rule and is named after it: `no-print.luau` is tested
+by `no-print.test/`. Each `*.luau` file there is one input; the file name sets the run
+context, so `Shop.client.luau` is client code. `expected.json` lists the findings the rule
+must produce:
+
+```json
+[
+  {
+    "rule": "C001",
+    "file": "input.luau",
+    "line": 1,
+    "column": 1,
+    "message": "replace print with the project logger",
+    "severity": "warning",
+    "confidence": "medium"
+  }
+]
+```
+
+```sh
+plut rules test
+plut rules test --update
+```
+
+`rules test` runs each rule against its fixtures and compares the findings. `--update`
+rewrites `expected.json` from the current output; review the diff before committing it. A
+rule that throws fails the test instead of reporting a quiet pass.
+
+## Rule packs
+
+`[custom] include` adds rule directories beside the project's own `.plut/rules`:
+
+```toml
+[custom]
+dir = ".plut/rules"
+include = ["vendor/rules"]
+```
+
+Use it for a vendored pack. Add the pack as a git submodule or copy it in, so the checked-in
+commit is the lock: Plut does not download rule packs. `plut rules check` validates the main
+rules and the pack together, and `plut rules test` runs their fixtures.
+
+A rule pack is executable code. There is no sandbox: a rule runs with the permissions of the
+user who starts the scan. Treat a pack like a build script - review it, pin it, and do not
+run one you have not read.
+
+## API stability
+
+The runner and the analyzer speak protocol `2`. The manifest carries the protocol and the
+runtime capabilities (`ast`, `taint`), and the analyzer refuses a runner that reports a
+different protocol instead of guessing at the shape. The rule table fields and the
+`api.tokens`, `api.lines`, `api.ast`, `api.taint`, `api.is_tainted`, `api.capabilities`
+and `api.offset` helpers are the stable surface; a rule that needs more declares it in
+`requires`.
+
 ## Failure behavior
 
 The analyzer runs the rules once per project and keeps going:
@@ -201,7 +279,8 @@ The analyzer runs the rules once per project and keeps going:
   skipped;
 - a rule that throws is reported and skipped for that file;
 - a duplicate ID is reported and the later file is skipped;
-- a missing runtime is a note, not a scan failure;
+- a missing runtime is a note, not a scan failure; `plut rules check` and `plut rules test`
+  exit `2` instead, because the rule cannot be loaded at all;
 - a run that exceeds `[custom] timeout` is stopped.
 
 Custom rules are project code. They run with the permissions of the user who starts the
@@ -213,6 +292,9 @@ scan, so review a rule the same way you review a build script.
 [custom]
 # Rule directory, relative to the project root.
 dir = ".plut/rules"
+
+# Extra rule directories, such as a vendored rule pack.
+include = ["vendor/rules"]
 
 # Runtime binary on PATH.
 runtime = "luneblox"
