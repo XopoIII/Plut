@@ -7,7 +7,7 @@ use crate::tokens::Significant;
 pub(crate) fn is_handler(tokens: &Significant<'_>, index: usize) -> bool {
     let event = tokens.identifier(index, "OnServerEvent")
         && tokens.symbol(index + 1, Symbol::Colon)
-        && tokens.identifier(index + 2, "Connect");
+        && (tokens.identifier(index + 2, "Connect") || tokens.identifier(index + 2, "Once"));
 
     let invoke =
         tokens.identifier(index, "OnServerInvoke") && tokens.symbol(index + 1, Symbol::Equal);
@@ -27,7 +27,9 @@ fn aliased_server_event(tokens: &Significant<'_>, index: usize) -> bool {
     let Some(name) = tokens.identifier_at(index) else {
         return false;
     };
-    if !tokens.symbol(index + 1, Symbol::Colon) || !tokens.identifier(index + 2, "Connect") {
+    if !tokens.symbol(index + 1, Symbol::Colon)
+        || !(tokens.identifier(index + 2, "Connect") || tokens.identifier(index + 2, "Once"))
+    {
         return false;
     }
 

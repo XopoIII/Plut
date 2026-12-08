@@ -1,12 +1,14 @@
 //! Fixtures for `GB101`.
 
+mod signals;
+
 use plut_core::{FileKind, RunContext, SourceFile};
 use plut_syntax::ParsedFile;
 
 use super::Gb101;
 use crate::{FileCtx, Rule};
 
-fn analyze(source: &str) -> Vec<plut_core::Finding> {
+pub(super) fn analyze(source: &str) -> Vec<plut_core::Finding> {
     let parsed = ParsedFile::parse(source).expect("fixture must parse");
     let file = SourceFile {
         path: "Shop.server.luau".into(),
@@ -24,7 +26,7 @@ fn analyze(source: &str) -> Vec<plut_core::Finding> {
     Gb101.check(&ctx)
 }
 
-fn findings(source: &str) -> usize {
+pub(super) fn findings(source: &str) -> usize {
     analyze(source).len()
 }
 
@@ -462,38 +464,5 @@ fn a_named_handler_keeps_its_guard() {
              Remote.OnServerEvent:Connect(onMoney)"
         ),
         0
-    );
-}
-
-#[test]
-fn follows_a_signal_kept_in_a_local() {
-    assert_eq!(
-        findings(
-            "local signal = Remote.OnServerEvent\n\
-             signal:Connect(function(player, amount)\n\
-             \tplayer.leaderstats.Coins.Value += amount\n\
-             end)"
-        ),
-        1
-    );
-}
-
-#[test]
-fn the_message_names_the_client_value_not_the_write_target() {
-    let messages: Vec<String> = analyze(
-        "Remote.OnServerEvent:Connect(function(player, price)\n\
-         \tlocal coins = player.leaderstats.Coins\n\
-         \tcoins.Value = coins.Value - price\n\
-         end)",
-    )
-    .into_iter()
-    .map(|finding| finding.message)
-    .collect();
-
-    assert_eq!(messages.len(), 1, "{messages:#?}");
-    assert!(
-        messages[0].contains("'price'"),
-        "the message should name the client value, got {}",
-        messages[0]
     );
 }
