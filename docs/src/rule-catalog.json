@@ -1,0 +1,830 @@
+{
+  "categories": [
+    {
+      "label": "Infrastructure",
+      "slug": "infrastructure"
+    },
+    {
+      "label": "Trust boundary",
+      "slug": "trust-boundary"
+    },
+    {
+      "label": "Code execution",
+      "slug": "code-execution"
+    },
+    {
+      "label": "Isolation and runtime",
+      "slug": "isolation-runtime"
+    },
+    {
+      "label": "Hygiene",
+      "slug": "hygiene"
+    },
+    {
+      "label": "Client integrity",
+      "slug": "client-integrity"
+    },
+    {
+      "label": "Data and concurrency",
+      "slug": "data-concurrency"
+    },
+    {
+      "label": "LuneBlox",
+      "slug": "luneblox"
+    },
+    {
+      "label": "Lute",
+      "slug": "lute"
+    },
+    {
+      "label": "Ecosystem",
+      "slug": "ecosystem"
+    }
+  ],
+  "rules": [
+    {
+      "category": "infrastructure",
+      "confidence": "high",
+      "cwe": null,
+      "default": true,
+      "doc": "rules/gb000",
+      "id": "GB000",
+      "name": "file-not-analyzed",
+      "severity": "error",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 862,
+      "default": true,
+      "doc": "rules/gb101",
+      "id": "GB101",
+      "name": "client-value-reaches-authoritative-state",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": null,
+      "default": true,
+      "doc": "rules/gb102",
+      "id": "GB102",
+      "name": "invoke-client",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": 862,
+      "default": true,
+      "doc": "rules/gb103",
+      "id": "GB103",
+      "name": "client-value-crosses-a-module",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": null,
+      "default": true,
+      "doc": "rules/gb104",
+      "id": "GB104",
+      "name": "datastore-key-from-instance-name",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 862,
+      "default": true,
+      "doc": "rules/gb105",
+      "id": "GB105",
+      "name": "remote-arg-sets-humanoid-state",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb106",
+      "id": "GB106",
+      "name": "authorization-by-player-name",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb107",
+      "id": "GB107",
+      "name": "remote-arg-indexes-a-write",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb108",
+      "id": "GB108",
+      "name": "instance-new-computed-class",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 862,
+      "default": true,
+      "doc": "rules/gb109",
+      "id": "GB109",
+      "name": "client-value-sets-transform",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb110",
+      "id": "GB110",
+      "name": "untrusted-number-reaches-persistent-state",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": 639,
+      "default": false,
+      "doc": "rules/gb111",
+      "id": "GB111",
+      "name": "unvalidated-instance-spoofing",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "medium",
+      "cwe": 770,
+      "default": false,
+      "doc": "rules/gb112",
+      "id": "GB112",
+      "name": "missing-server-rate-limit",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb113",
+      "id": "GB113",
+      "name": "yield-before-state-commit",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb114",
+      "id": "GB114",
+      "name": "unvalidated-utf8-and-table-bomb",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb115",
+      "id": "GB115",
+      "name": "client-owned-character-state",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb116",
+      "id": "GB116",
+      "name": "unbounded-blink-field-reaches-sink",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "high",
+      "cwe": 862,
+      "default": false,
+      "doc": "rules/gb117",
+      "id": "GB117",
+      "name": "vehicle-remote-without-ownership",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "high",
+      "cwe": 639,
+      "default": true,
+      "doc": "rules/gb118",
+      "id": "GB118",
+      "name": "client-selected-instance-destroyed",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 94,
+      "default": true,
+      "doc": "rules/gb201",
+      "id": "GB201",
+      "name": "loadstring-computed-string",
+      "severity": "error",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "medium",
+      "cwe": 94,
+      "default": true,
+      "doc": "rules/gb202",
+      "id": "GB202",
+      "name": "require-computed-id",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 94,
+      "default": false,
+      "doc": "rules/gb203",
+      "id": "GB203",
+      "name": "obfuscated-loadstring",
+      "severity": "error",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "medium",
+      "cwe": 94,
+      "default": false,
+      "doc": "rules/gb204",
+      "id": "GB204",
+      "name": "environment-access",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "high",
+      "cwe": 798,
+      "default": true,
+      "doc": "rules/gb301",
+      "id": "GB301",
+      "name": "secret-in-client-code",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "high",
+      "cwe": 798,
+      "default": true,
+      "doc": "rules/gb302",
+      "id": "GB302",
+      "name": "secret-sent-to-clients",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb303",
+      "id": "GB303",
+      "name": "shared-module-touches-server-api",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": 319,
+      "default": true,
+      "doc": "rules/gb304",
+      "id": "GB304",
+      "name": "plaintext-http-request",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb306",
+      "id": "GB306",
+      "name": "get-service-computed-name",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": 400,
+      "default": true,
+      "doc": "rules/gb307",
+      "id": "GB307",
+      "name": "data-model-destroyed",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb308",
+      "id": "GB308",
+      "name": "string-growth-in-unbounded-loop",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb309",
+      "id": "GB309",
+      "name": "process-receipt-not-idempotent",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "hygiene",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb401",
+      "id": "GB401",
+      "name": "connection-without-disconnect",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "hygiene",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb402",
+      "id": "GB402",
+      "name": "busy-loop-without-yield",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "hygiene",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb403",
+      "id": "GB403",
+      "name": "ignored-pcall-result",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "hygiene",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb404",
+      "id": "GB404",
+      "name": "find-first-child-without-check",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "client-integrity",
+      "confidence": "medium",
+      "cwe": 863,
+      "default": true,
+      "doc": "rules/gb501",
+      "id": "GB501",
+      "name": "client-script-kicks-player",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "client-integrity",
+      "confidence": "medium",
+      "cwe": 506,
+      "default": true,
+      "doc": "rules/gb502",
+      "id": "GB502",
+      "name": "executor-api-in-game-code",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "client-integrity",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb503",
+      "id": "GB503",
+      "name": "fragile-client-detection",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "client-integrity",
+      "confidence": "medium",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb504",
+      "id": "GB504",
+      "name": "client-script-hiding",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "medium",
+      "cwe": 862,
+      "default": true,
+      "doc": "rules/gb901",
+      "id": "GB901",
+      "name": "datastore-bypasses-keepblox",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "high",
+      "cwe": 639,
+      "default": false,
+      "doc": "rules/gb902",
+      "id": "GB902",
+      "name": "blinkblox-client-field-becomes-authoritative",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "medium",
+      "cwe": 862,
+      "default": true,
+      "doc": "rules/gb903",
+      "id": "GB903",
+      "name": "process-receipt-bypasses-keepblox",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "high",
+      "cwe": null,
+      "default": false,
+      "doc": "rules/gb904",
+      "id": "GB904",
+      "name": "telemetry-payload-contains-secret",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "medium",
+      "cwe": 862,
+      "default": false,
+      "doc": "rules/gb905",
+      "id": "GB905",
+      "name": "client-value-written-to-keepblox-profile",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "medium",
+      "cwe": 862,
+      "default": false,
+      "doc": "rules/gb906",
+      "id": "GB906",
+      "name": "client-value-written-to-saved-profile",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "high",
+      "cwe": null,
+      "default": true,
+      "doc": "rules/gb910",
+      "id": "GB910",
+      "name": "client-event-without-rate",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "high",
+      "cwe": null,
+      "default": true,
+      "doc": "rules/gb911",
+      "id": "GB911",
+      "name": "idl-validation-disabled",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "ecosystem",
+      "confidence": "medium",
+      "cwe": null,
+      "default": true,
+      "doc": "rules/gb921",
+      "id": "GB921",
+      "name": "idl-and-code-disagree",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "luneblox",
+      "confidence": "high",
+      "cwe": 78,
+      "default": true,
+      "doc": "rules/lnb001",
+      "id": "LNB001",
+      "name": "luneblox-command-injection",
+      "severity": "error",
+      "targets": [
+        "luneblox"
+      ]
+    },
+    {
+      "category": "luneblox",
+      "confidence": "high",
+      "cwe": 22,
+      "default": true,
+      "doc": "rules/lnb002",
+      "id": "LNB002",
+      "name": "luneblox-path-traversal",
+      "severity": "error",
+      "targets": [
+        "luneblox"
+      ]
+    },
+    {
+      "category": "luneblox",
+      "confidence": "high",
+      "cwe": 918,
+      "default": true,
+      "doc": "rules/lnb003",
+      "id": "LNB003",
+      "name": "luneblox-ssrf",
+      "severity": "error",
+      "targets": [
+        "luneblox"
+      ]
+    },
+    {
+      "category": "luneblox",
+      "confidence": "high",
+      "cwe": 319,
+      "default": true,
+      "doc": "rules/lnb004",
+      "id": "LNB004",
+      "name": "luneblox-plaintext-transport",
+      "severity": "warning",
+      "targets": [
+        "luneblox"
+      ]
+    },
+    {
+      "category": "luneblox",
+      "confidence": "high",
+      "cwe": 532,
+      "default": true,
+      "doc": "rules/lnb005",
+      "id": "LNB005",
+      "name": "luneblox-secret-logging",
+      "severity": "warning",
+      "targets": [
+        "luneblox"
+      ]
+    },
+    {
+      "category": "lute",
+      "confidence": "high",
+      "cwe": 78,
+      "default": true,
+      "doc": "rules/lt001",
+      "id": "LT001",
+      "name": "lute-command-injection",
+      "severity": "error",
+      "targets": [
+        "lute"
+      ]
+    },
+    {
+      "category": "lute",
+      "confidence": "high",
+      "cwe": 22,
+      "default": true,
+      "doc": "rules/lt002",
+      "id": "LT002",
+      "name": "lute-path-traversal",
+      "severity": "error",
+      "targets": [
+        "lute"
+      ]
+    },
+    {
+      "category": "lute",
+      "confidence": "high",
+      "cwe": 918,
+      "default": true,
+      "doc": "rules/lt003",
+      "id": "LT003",
+      "name": "lute-ssrf",
+      "severity": "error",
+      "targets": [
+        "lute"
+      ]
+    },
+    {
+      "category": "lute",
+      "confidence": "high",
+      "cwe": 319,
+      "default": true,
+      "doc": "rules/lt004",
+      "id": "LT004",
+      "name": "lute-plaintext-transport",
+      "severity": "warning",
+      "targets": [
+        "lute"
+      ]
+    },
+    {
+      "category": "lute",
+      "confidence": "high",
+      "cwe": 532,
+      "default": true,
+      "doc": "rules/lt005",
+      "id": "LT005",
+      "name": "lute-secret-logging",
+      "severity": "warning",
+      "targets": [
+        "lute"
+      ]
+    }
+  ]
+}

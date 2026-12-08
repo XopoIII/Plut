@@ -651,6 +651,7 @@ dependencies = [
  "plut-syntax",
  "plut-taint",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

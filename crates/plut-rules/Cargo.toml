@@ -16,5 +16,8 @@ plut-syntax.workspace = true
 plut-taint.workspace = true
 serde.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true

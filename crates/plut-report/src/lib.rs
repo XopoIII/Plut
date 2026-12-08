@@ -6,6 +6,7 @@ pub mod baseline;
 pub mod human;
 pub mod json;
 pub mod markdown;
+pub mod precision;
 pub mod sarif;
 
 use std::time::Duration;

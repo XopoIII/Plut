@@ -110,6 +110,10 @@ pub fn category_for(id: &str) -> Option<Category> {
     if id.starts_with("LT") {
         return Some(Category::Lute);
     }
+    // A BlinkBlox rule numbered in the data range: the family follows its domain.
+    if id == "GB116" {
+        return Some(Category::Ecosystem);
+    }
 
     let number = id.strip_prefix("GB")?.parse::<u16>().ok()?;
     Some(match number {
@@ -149,6 +153,8 @@ mod tests {
         assert_eq!(category_for("LT005"), Some(Category::Lute));
         assert_eq!(category_for("GB902"), Some(Category::Ecosystem));
         assert_eq!(category_for("GB000"), Some(Category::Infrastructure));
+        // A BlinkBlox rule numbered in the data range.
+        assert_eq!(category_for("GB116"), Some(Category::Ecosystem));
     }
 
     #[test]

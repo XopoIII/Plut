@@ -1,7 +1,22 @@
 // @ts-check
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
+
+// The rule groups come from the catalog, so the sidebar cannot drift from the rules.
+// Regenerate after adding a rule: sh scripts/rule-catalog.sh
+const ruleCatalog = JSON.parse(
+	readFileSync(new URL('./src/rule-catalog.json', import.meta.url), 'utf8'),
+);
+const ruleGroups = ruleCatalog.categories
+	.map((category) => ({
+		label: category.label,
+		items: ruleCatalog.rules
+			.filter((rule) => rule.category === category.slug)
+			.map((rule) => rule.doc),
+	}))
+	.filter((group) => group.items.length > 0);
 
 const sidebar = [
 	{
@@ -15,105 +30,13 @@ const sidebar = [
 	},
 	{
 		label: 'Rules',
-		items: [
-			'rules',
-			{
-				label: 'Infrastructure',
-				items: ['rules/gb000'],
-			},
-			{
-				label: 'Trust boundary',
-				items: [
-					'rules/gb101',
-					'rules/gb102',
-					'rules/gb103',
-					'rules/gb104',
-					'rules/gb105',
-					'rules/gb106',
-					'rules/gb107',
-					'rules/gb108',
-					'rules/gb109',
-					'rules/gb110',
-					'rules/gb111',
-				],
-			},
-			{
-				label: 'Code execution',
-				items: ['rules/gb201', 'rules/gb202', 'rules/gb203', 'rules/gb204'],
-			},
-			{
-				label: 'Isolation and runtime',
-				items: [
-					'rules/gb301',
-					'rules/gb302',
-					'rules/gb303',
-					'rules/gb304',
-					'rules/gb306',
-					'rules/gb307',
-					'rules/gb308',
-					'rules/gb309',
-				],
-			},
-			{
-				label: 'Hygiene',
-				items: ['rules/gb401', 'rules/gb402', 'rules/gb403', 'rules/gb404'],
-			},
-			{
-				label: 'Client integrity',
-				items: ['rules/gb501', 'rules/gb502', 'rules/gb503', 'rules/gb504'],
-			},
-			{
-				label: 'Data and concurrency',
-				items: [
-					'rules/gb112',
-					'rules/gb113',
-					'rules/gb114',
-					'rules/gb115',
-					'rules/gb117',
-					'rules/gb118',
-				],
-			},
-			{
-				label: 'LuneBlox',
-				items: [
-					'rules/lnb001',
-					'rules/lnb002',
-					'rules/lnb003',
-					'rules/lnb004',
-					'rules/lnb005',
-				],
-			},
-			{
-				label: 'Lute',
-				items: [
-					'rules/lt001',
-					'rules/lt002',
-					'rules/lt003',
-					'rules/lt004',
-					'rules/lt005',
-				],
-			},
-			{
-				label: 'Ecosystem',
-				items: [
-					'rules/gb901',
-					'rules/gb902',
-					'rules/gb903',
-					'rules/gb904',
-					'rules/gb905',
-					'rules/gb906',
-					'rules/gb910',
-					'rules/gb911',
-					'rules/gb921',
-					'rules/gb116',
-				],
-			},
-		],
+		items: ['rules', ...ruleGroups],
 	},
 	{
 		label: 'Guides',
 		items: [
 			'guides/metrics',
+			'guides/precision',
 			'guides/mcp',
 			'guides/studio',
 			'guides/place',

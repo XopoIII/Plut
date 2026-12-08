@@ -1,0 +1,197 @@
+//! `plut precision`: per-rule precision from reviewed findings.
+
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::ValueEnum;
+use plut_report::precision::{Review, Score, scores};
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Args {
+    /// Reviewed findings, one per line: `rule<TAB>verdict[<TAB>note]`.
+    ///
+    /// A verdict is `tp` (confirmed), `fp` (rejected) or `?` (not reviewed yet). Lines
+    /// starting with `#` and blank lines are ignored.
+    #[arg(long, value_name = "FILE")]
+    labels: PathBuf,
+
+    /// Hide rules with fewer reviewed findings than this.
+    #[arg(long, default_value_t = 0)]
+    min_checked: usize,
+
+    /// Output format.
+    #[arg(long, value_enum, default_value_t = Format::Human)]
+    format: Format,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Format {
+    Human,
+    Json,
+    Markdown,
+}
+
+pub(crate) fn run(args: &Args) -> ExitCode {
+    let text = match std::fs::read_to_string(&args.labels) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("plut: could not read '{}': {error}", args.labels.display());
+            return ExitCode::from(2);
+        }
+    };
+    let reviews = match parse(&text) {
+        Ok(reviews) => reviews,
+        Err(error) => {
+            eprintln!("plut: {}: {error}", args.labels.display());
+            return ExitCode::from(3);
+        }
+    };
+
+    let mut table = scores(reviews);
+    table.retain(|score| score.checked >= args.min_checked);
+
+    print!("{}", render(args.format, &table));
+    ExitCode::SUCCESS
+}
+
+/// Read the reviewed labels. The first two tab-separated fields are the rule and the
+/// verdict; the rest of the line is a note and is ignored.
+fn parse(text: &str) -> Result<Vec<Review>, String> {
+    let mut reviews = Vec::new();
+
+    for (index, line) in text.lines().enumerate() {
+        let number = index + 1;
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+
+        let mut fields = line.split('\t');
+        let rule = fields.next().unwrap_or_default().trim();
+        let verdict = fields
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if rule.is_empty() {
+            return Err(format!("line {number}: missing rule ID"));
+        }
+
+        match verdict.as_str() {
+            "tp" | "true" | "confirmed" => reviews.push(Review {
+                rule: rule.to_ascii_uppercase(),
+                confirmed: true,
+            }),
+            "fp" | "false" | "rejected" => reviews.push(Review {
+                rule: rule.to_ascii_uppercase(),
+                confirmed: false,
+            }),
+            "?" | "" => {}
+            other => {
+                return Err(format!(
+                    "line {number}: unknown verdict '{other}' (use tp, fp or ?)"
+                ));
+            }
+        }
+    }
+
+    Ok(reviews)
+}
+
+fn render(format: Format, table: &[Score]) -> String {
+    match format {
+        Format::Json => {
+            let rows: Vec<serde_json::Value> = table
+                .iter()
+                .map(|score| {
+                    serde_json::json!({
+                        "rule": score.rule,
+                        "checked": score.checked,
+                        "confirmed": score.confirmed,
+                        "precision": score.precision(),
+                        "interval": score.interval(),
+                    })
+                })
+                .collect();
+            serde_json::to_string_pretty(&rows).unwrap_or_default()
+        }
+        Format::Markdown => {
+            let mut out = String::from("| Rule | Checked | Confirmed | Precision | 95% CI |\n");
+            out.push_str("| --- | ---: | ---: | ---: | --- |\n");
+            for score in table {
+                let _ = writeln!(
+                    out,
+                    "| {} | {} | {} | {} | {} |",
+                    score.rule,
+                    score.checked,
+                    score.confirmed,
+                    percent(score.precision()),
+                    interval(score)
+                );
+            }
+            out
+        }
+        Format::Human => {
+            let mut out = String::from("RULE     CHECKED  CONFIRMED  PRECISION  95% CI\n");
+            for score in table {
+                let _ = writeln!(
+                    out,
+                    "{:<8} {:>7}  {:>9}  {:>9}  {}",
+                    score.rule,
+                    score.checked,
+                    score.confirmed,
+                    percent(score.precision()),
+                    interval(score)
+                );
+            }
+            out
+        }
+    }
+}
+
+fn percent(value: Option<f64>) -> String {
+    value.map_or_else(|| "-".to_owned(), |value| format!("{:.1}%", value * 100.0))
+}
+
+fn interval(score: &Score) -> String {
+    score.interval().map_or_else(
+        || "-".to_owned(),
+        |(low, high)| format!("{} - {}", percent(Some(low)), percent(Some(high))),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn labels_read_the_rule_and_the_verdict() {
+        let reviews = parse(
+            "GB101\ttp\tShop.server.luau:12\tprice write\n\
+             GB201\tfp\n\
+             GB403\t?\n\
+             # a comment\n\
+             \n",
+        )
+        .expect("labels");
+
+        assert_eq!(reviews.len(), 2);
+        assert_eq!(reviews[0].rule, "GB101");
+        assert!(reviews[0].confirmed);
+        assert_eq!(reviews[1].rule, "GB201");
+        assert!(!reviews[1].confirmed);
+    }
+
+    #[test]
+    fn an_unknown_verdict_is_an_error_with_its_line() {
+        let error = parse("GB101\tmaybe\n").expect_err("error");
+        assert!(error.contains("line 1"), "{error}");
+        assert!(error.contains("maybe"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_rule_is_an_error() {
+        let error = parse("\ttp\n").expect_err("error");
+        assert!(error.contains("missing rule"), "{error}");
+    }
+}

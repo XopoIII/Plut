@@ -60,7 +60,8 @@ off inside its family; `--tests` still forces an explicitly named rule on.
 project model; `--target roblox` (repeatable) overrides the runtime targets;
 `--contexts suffixes|paths` overrides the plain-tree context rule. `--list-rules`
 prints every built-in ID with its severity, confidence, default, targets, CWE, category
-and name; `--explain GB201` prints one rule's details and documentation URL.
+and name; `--list-rules --format json` prints the same catalog as a document;
+`--explain GB201` prints one rule's details and documentation URL.
 
 `PLUT_ALL_RULES=1` is a development switch that turns every built-in rule on, including
 the opt-in ones. It is for measuring a rule on a real project, not for a release gate.

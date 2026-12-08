@@ -10,6 +10,7 @@ mod mcp;
 mod metrics;
 mod options;
 mod place;
+mod precision;
 mod project_cli;
 mod roots;
 mod rules_cli;
@@ -159,6 +160,8 @@ enum Command {
     Lsp,
     /// Measure raw lines and cyclomatic complexity, like Radon.
     Metrics(metrics::Args),
+    /// Aggregate reviewed findings into per-rule precision.
+    Precision(precision::Args),
     /// Analyze the scripts in an open Roblox Studio place through its MCP server.
     Studio(studio::Args),
     /// Explain the handlers, taint and sanitizers the engine sees.
@@ -193,6 +196,7 @@ fn main() -> ExitCode {
         Some(Command::Mcp) => return mcp::serve(),
         Some(Command::Lsp) => return lsp::serve(),
         Some(Command::Metrics(args)) => return metrics::run(args),
+        Some(Command::Precision(args)) => return precision::run(args),
         Some(Command::Studio(args)) => {
             return match studio::run(args) {
                 Ok(code) => code,

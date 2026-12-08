@@ -7,6 +7,11 @@
 - `--ruleset NAME` narrows a run to a rule family, and `--list-rules` / `--explain` print
   each rule's category. The families are the documentation groups, defined once in
   `plut_rules::Category`.
+- `--list-rules --format json` prints the catalog as a document, and the docs sidebar is
+  generated from it; a test fails when `docs/src/rule-catalog.json` is stale.
+- `plut precision --labels FILE` reports per-rule precision with the checked and confirmed
+  counts and a Wilson 95% interval; `--format human|markdown|json` and `--min-checked N`
+  shape the table.
 
 ### Fixed
 
