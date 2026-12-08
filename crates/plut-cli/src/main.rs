@@ -444,5 +444,8 @@ fn emit(
         plut_report::Format::Badge => {
             print!("{}", plut_report::badge::render(findings));
         }
+        plut_report::Format::Prompt => {
+            print!("{}", plut_report::prompt::render(findings));
+        }
     }
 }

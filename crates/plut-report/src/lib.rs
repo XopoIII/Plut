@@ -7,6 +7,7 @@ pub mod human;
 pub mod json;
 pub mod markdown;
 pub mod precision;
+pub mod prompt;
 pub mod sarif;
 
 use std::time::Duration;
@@ -26,6 +27,8 @@ pub enum Format {
     Markdown,
     /// A one-line badge.
     Badge,
+    /// A Markdown prompt for a coding agent.
+    Prompt,
 }
 
 impl Format {
@@ -38,6 +41,7 @@ impl Format {
             Self::Sarif => "sarif",
             Self::Markdown => "markdown",
             Self::Badge => "badge",
+            Self::Prompt => "prompt",
         }
     }
 }

@@ -1,6 +1,6 @@
 ---
 title: Output
-description: Human, JSON, SARIF, Markdown, SVG and the baseline.
+description: Human, JSON, SARIF, Markdown, a prompt, SVG and the baseline.
 ---
 
 ## Human
@@ -46,6 +46,16 @@ plut --format markdown
 
 A compact table for a pull request comment or a GitHub step summary. The summary does not
 change the exit code.
+
+## Prompt
+
+```sh
+plut --format prompt
+```
+
+A Markdown prompt for a coding agent. Each finding carries its location, message, exploit
+scenario, remediation and any machine-applicable edit as a fenced Luau snippet. Nothing is
+applied: the agent, or a person, reviews the edits.
 
 ## SVG badge
 

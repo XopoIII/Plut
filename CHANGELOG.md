@@ -14,6 +14,8 @@
   shape the table.
 - Every rule that describes a weakness carries a CWE, and SARIF emits a CWE taxonomy
   with rule relationships and result taxa.
+- `--format prompt` renders the findings as one Markdown prompt for a coding agent,
+  with the exploit scenario, the remediation and any machine-applicable edit.
 
 ### Fixed
 

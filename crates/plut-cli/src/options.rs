@@ -78,6 +78,7 @@ pub enum OutputFormat {
     Sarif,
     Markdown,
     Badge,
+    Prompt,
 }
 
 impl From<OutputFormat> for plut_report::Format {
@@ -88,6 +89,7 @@ impl From<OutputFormat> for plut_report::Format {
             OutputFormat::Sarif => Self::Sarif,
             OutputFormat::Markdown => Self::Markdown,
             OutputFormat::Badge => Self::Badge,
+            OutputFormat::Prompt => Self::Prompt,
         }
     }
 }

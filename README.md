@@ -49,7 +49,8 @@ Nothing in the existing toolchain says a word about this file. Plut does.
   silent skip.
 - Runs 58 built-in rules: 48 `GB`, 5 LuneBlox (`LNB`) and 5 Lute (`LT`). `GB000` reports
   a file that could not be analyzed; `plut --list-rules` prints the rest of the catalog.
-- Emits human, JSON, SARIF 2.1.0, Markdown and SVG output, and supports a baseline file.
+- Emits human, JSON, SARIF 2.1.0, Markdown, SVG and an agent prompt, and supports a
+  baseline file.
 - Runs project-specific rules written in Luau, with an AST and taint facts.
 - Speaks MCP on stdio for coding agents and LSP on stdio for editors.
 - Suggests fixes and measures maintainability metrics.
