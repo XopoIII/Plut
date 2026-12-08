@@ -7,7 +7,7 @@ cd "$root"
 
 status=0
 
-for path in tests/corpus tests/samples; do
+for path in tests/corpus tests/samples tests/vulnerable tests/places tests/gb117 tests/gb118; do
     if [ -d "$path" ]; then
         tracked=$(git ls-files "$path" 2>/dev/null || true)
         if [ -n "$tracked" ]; then
