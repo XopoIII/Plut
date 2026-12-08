@@ -14,7 +14,7 @@ static META: RuleMeta = RuleMeta {
     name: "get-service-computed-name",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(470),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::ALL,
     summary: "GetService is called with a name built at runtime",

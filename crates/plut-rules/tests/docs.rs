@@ -71,3 +71,37 @@ fn the_rule_catalog_matches_the_rule_set() {
         );
     }
 }
+
+#[test]
+fn the_rules_index_table_matches_the_catalog() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = fs::read_to_string(root.join("docs/src/content/docs/rules/index.md"))
+        .expect("docs/src/content/docs/rules/index.md");
+
+    for meta in plut_rules::all_meta() {
+        let link = format!("| [{}]", meta.id);
+        let row = text
+            .lines()
+            .find(|line| line.starts_with(&link))
+            .unwrap_or_else(|| panic!("no table row for {}", meta.id));
+        let columns: Vec<&str> = row.split('|').map(str::trim).collect();
+        let cwe = meta
+            .cwe
+            .map_or_else(|| "-".to_owned(), |cwe| cwe.to_string());
+
+        assert_eq!(columns[3], meta.severity.as_str(), "{} severity", meta.id);
+        assert_eq!(
+            columns[4],
+            meta.confidence.as_str(),
+            "{} confidence",
+            meta.id
+        );
+        assert_eq!(columns[6], cwe, "{} CWE", meta.id);
+        assert_eq!(
+            columns[7],
+            if meta.default_enabled { "on" } else { "off" },
+            "{} default",
+            meta.id
+        );
+    }
+}

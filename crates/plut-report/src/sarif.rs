@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 /// The SARIF schema URI.
 pub const SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 
+/// The name of the SARIF taxonomy that carries CWE ids.
+const CWE_TAXONOMY: &str = "CWE";
+
 /// A built-in rule description used in `tool.driver.rules`.
 #[derive(Debug, Clone)]
 pub struct RuleInfo {
@@ -45,25 +48,65 @@ pub fn render_with_rules(
         .iter()
         .map(|finding| result(finding, &index))
         .collect();
+    let taxonomy = cwe_taxonomy(rules, findings);
     let rules: Vec<Value> = rules.iter().map(rule).collect();
+
+    let mut run = json!({
+        "tool": {
+            "driver": {
+                "name": "plut",
+                "informationUri": "https://github.com/XopoIII/Plut",
+                "version": env!("CARGO_PKG_VERSION"),
+                "rules": rules,
+            }
+        },
+        "results": results,
+    });
+    if let Some(taxonomy) = taxonomy {
+        run["taxonomies"] = json!([taxonomy]);
+    }
 
     let document = json!({
         "$schema": SCHEMA,
         "version": "2.1.0",
-        "runs": [{
-            "tool": {
-                "driver": {
-                    "name": "plut",
-                    "informationUri": "https://github.com/XopoIII/Plut",
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "rules": rules,
-                }
-            },
-            "results": results,
-        }],
+        "runs": [run],
     });
 
     serde_json::to_string_pretty(&document)
+}
+
+/// The CWE taxonomy for every weakness this run mentions, in numeric order.
+fn cwe_taxonomy(rules: &[RuleInfo], findings: &[Finding]) -> Option<Value> {
+    let mut ids: Vec<u32> = rules
+        .iter()
+        .filter_map(|info| info.cwe)
+        .chain(findings.iter().filter_map(|finding| finding.cwe))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return None;
+    }
+
+    let taxa: Vec<Value> = ids
+        .into_iter()
+        .map(|id| {
+            json!({
+                "id": id.to_string(),
+                "name": format!("CWE-{id}"),
+                "shortDescription": { "text": format!("CWE-{id}") },
+                "helpUri": format!("https://cwe.mitre.org/data/definitions/{id}.html"),
+            })
+        })
+        .collect();
+
+    Some(json!({
+        "name": CWE_TAXONOMY,
+        "organization": "MITRE",
+        "informationUri": "https://cwe.mitre.org/",
+        "shortDescription": { "text": "Common Weakness Enumeration" },
+        "taxa": taxa,
+    }))
 }
 
 fn rule(info: &RuleInfo) -> Value {
@@ -76,14 +119,25 @@ fn rule(info: &RuleInfo) -> Value {
         properties.insert("cwe".to_owned(), Value::from(cwe));
     }
 
-    json!({
+    let mut descriptor = json!({
         "id": info.id,
         "name": info.name,
         "shortDescription": { "text": info.summary },
         "helpUri": format!("https://xopoiii.github.io/Plut/rules/{}/", info.id.to_ascii_lowercase()),
         "defaultConfiguration": { "level": level(info.severity) },
         "properties": properties,
-    })
+    });
+    if let Some(cwe) = info.cwe {
+        descriptor["relationships"] = json!([{
+            "target": {
+                "id": cwe.to_string(),
+                "toolComponent": { "name": CWE_TAXONOMY },
+            },
+            "kinds": ["superset"],
+        }]);
+    }
+
+    descriptor
 }
 
 fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
@@ -116,6 +170,15 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
                 "primaryLocationLineHash": context,
                 "plut/v1": format!("{}:{}:{context}", finding.rule, finding.path.to_string_lossy()),
             }),
+        );
+    }
+    if let Some(cwe) = finding.cwe {
+        result.insert(
+            "taxa".to_owned(),
+            json!([{
+                "id": cwe.to_string(),
+                "toolComponent": { "name": CWE_TAXONOMY },
+            }]),
         );
     }
 
@@ -165,11 +228,11 @@ const fn level(severity: Severity) -> &'static str {
 #[cfg(test)]
 mod tests {
     use plut_core::{Confidence, Finding, Severity, Span};
+    use serde_json::Value;
 
     use super::{RuleInfo, render_with_rules};
 
-    #[test]
-    fn includes_rule_metadata_and_confidence() {
+    fn report() -> Value {
         let finding = Finding {
             rule: "GB201".to_owned(),
             severity: Severity::Error,
@@ -193,14 +256,38 @@ mod tests {
         };
 
         let text = render_with_rules(&[finding], &[info]).expect("sarif");
-        assert!(text.contains("loadstring-computed-string"));
-        assert!(text.contains("shortDescription"));
-        assert!(text.contains("\"confidence\": \"high\""));
-        assert!(text.contains("\"cwe\": 94"));
-        assert!(text.contains("\"namespace\": \"gb\""));
-        assert!(text.contains("\"targets\":"));
-        assert!(text.contains("\"partialFingerprints\":"));
-        assert!(text.contains("\"primaryLocationLineHash\": \"0f0f\""));
-        assert!(text.contains("\"ruleIndex\": 0"));
+        serde_json::from_str(&text).expect("json")
+    }
+
+    #[test]
+    fn includes_rule_metadata_and_confidence() {
+        let document = report();
+        let rule = &document["runs"][0]["tool"]["driver"]["rules"][0];
+
+        assert_eq!(rule["name"], "loadstring-computed-string");
+        assert_eq!(
+            rule["shortDescription"]["text"],
+            "loadstring called with a computed string"
+        );
+        assert_eq!(rule["properties"]["confidence"], "high");
+        assert_eq!(rule["properties"]["cwe"].as_u64(), Some(94));
+        assert_eq!(rule["relationships"][0]["target"]["id"], "94");
+        assert_eq!(rule["relationships"][0]["kinds"][0], "superset");
+    }
+
+    #[test]
+    fn includes_fingerprints_and_taxonomy() {
+        let document = report();
+        let run = &document["runs"][0];
+        let finding = &run["results"][0];
+
+        assert_eq!(finding["ruleIndex"].as_u64(), Some(0));
+        assert_eq!(
+            finding["partialFingerprints"]["primaryLocationLineHash"],
+            "0f0f"
+        );
+        assert_eq!(finding["taxa"][0]["id"], "94");
+        assert_eq!(run["taxonomies"][0]["name"], "CWE");
+        assert_eq!(run["taxonomies"][0]["taxa"][0]["name"], "CWE-94");
     }
 }

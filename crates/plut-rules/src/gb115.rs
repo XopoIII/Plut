@@ -26,7 +26,7 @@ static META: RuleMeta = RuleMeta {
     name: "client-owned-character-state",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(807),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a server decision reads a property the client owns",

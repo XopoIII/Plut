@@ -28,7 +28,7 @@ static META: RuleMeta = RuleMeta {
     name: "fragile-client-detection",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(602),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::CLIENT,
     summary: "a client detection rests on a signal an honest client can trip",

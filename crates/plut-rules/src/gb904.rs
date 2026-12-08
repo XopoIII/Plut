@@ -27,7 +27,7 @@ static META: RuleMeta = RuleMeta {
     name: "telemetry-payload-contains-secret",
     severity: Severity::Error,
     confidence: plut_core::Confidence::High,
-    cwe: None,
+    cwe: Some(532),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::ALL,
     summary: "a telemetry payload carries a credential-shaped value",

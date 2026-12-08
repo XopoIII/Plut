@@ -28,7 +28,7 @@ static META: RuleMeta = RuleMeta {
     name: "untrusted-number-reaches-persistent-state",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(20),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a client-controlled number reaches DataStore without a NaN/Infinity check",

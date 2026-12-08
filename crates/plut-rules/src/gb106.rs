@@ -29,7 +29,7 @@ static META: RuleMeta = RuleMeta {
     name: "authorization-by-player-name",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(290),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a privileged branch is guarded by Player.Name or DisplayName",

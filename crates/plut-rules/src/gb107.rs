@@ -19,7 +19,7 @@ static META: RuleMeta = RuleMeta {
     name: "remote-arg-indexes-a-write",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(639),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a client value is the index of a table write",

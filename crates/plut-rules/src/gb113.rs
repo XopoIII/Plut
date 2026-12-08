@@ -26,7 +26,7 @@ static META: RuleMeta = RuleMeta {
     name: "yield-before-state-commit",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(367),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a handler reads state, yields, then writes the same state without a lock",

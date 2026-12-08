@@ -21,7 +21,7 @@ static META: RuleMeta = RuleMeta {
     name: "process-receipt-not-idempotent",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(362),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a ProcessReceipt handler grants without checking the purchase id",

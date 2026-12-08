@@ -12,6 +12,8 @@
 - `plut precision --labels FILE` reports per-rule precision with the checked and confirmed
   counts and a Wilson 95% interval; `--format human|markdown|json` and `--min-checked N`
   shape the table.
+- Every rule that describes a weakness carries a CWE, and SARIF emits a CWE taxonomy
+  with rule relationships and result taxa.
 
 ### Fixed
 

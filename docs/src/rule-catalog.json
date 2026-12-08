@@ -74,7 +74,7 @@
     {
       "category": "trust-boundary",
       "confidence": "high",
-      "cwe": null,
+      "cwe": 400,
       "default": true,
       "doc": "rules/gb102",
       "id": "GB102",
@@ -100,7 +100,7 @@
     {
       "category": "trust-boundary",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 20,
       "default": true,
       "doc": "rules/gb104",
       "id": "GB104",
@@ -126,7 +126,7 @@
     {
       "category": "trust-boundary",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 290,
       "default": false,
       "doc": "rules/gb106",
       "id": "GB106",
@@ -139,7 +139,7 @@
     {
       "category": "trust-boundary",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 639,
       "default": false,
       "doc": "rules/gb107",
       "id": "GB107",
@@ -152,7 +152,7 @@
     {
       "category": "trust-boundary",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 470,
       "default": false,
       "doc": "rules/gb108",
       "id": "GB108",
@@ -178,7 +178,7 @@
     {
       "category": "trust-boundary",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 20,
       "default": false,
       "doc": "rules/gb110",
       "id": "GB110",
@@ -217,7 +217,7 @@
     {
       "category": "data-concurrency",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 367,
       "default": false,
       "doc": "rules/gb113",
       "id": "GB113",
@@ -230,7 +230,7 @@
     {
       "category": "data-concurrency",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 20,
       "default": false,
       "doc": "rules/gb114",
       "id": "GB114",
@@ -243,7 +243,7 @@
     {
       "category": "data-concurrency",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 807,
       "default": false,
       "doc": "rules/gb115",
       "id": "GB115",
@@ -256,7 +256,7 @@
     {
       "category": "ecosystem",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 20,
       "default": false,
       "doc": "rules/gb116",
       "id": "GB116",
@@ -385,7 +385,7 @@
     {
       "category": "isolation-runtime",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 653,
       "default": false,
       "doc": "rules/gb303",
       "id": "GB303",
@@ -414,7 +414,7 @@
     {
       "category": "isolation-runtime",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 470,
       "default": false,
       "doc": "rules/gb306",
       "id": "GB306",
@@ -440,7 +440,7 @@
     {
       "category": "isolation-runtime",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 400,
       "default": false,
       "doc": "rules/gb308",
       "id": "GB308",
@@ -456,7 +456,7 @@
     {
       "category": "isolation-runtime",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 362,
       "default": false,
       "doc": "rules/gb309",
       "id": "GB309",
@@ -469,7 +469,7 @@
     {
       "category": "hygiene",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 401,
       "default": false,
       "doc": "rules/gb401",
       "id": "GB401",
@@ -485,7 +485,7 @@
     {
       "category": "hygiene",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 835,
       "default": false,
       "doc": "rules/gb402",
       "id": "GB402",
@@ -501,7 +501,7 @@
     {
       "category": "hygiene",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 703,
       "default": false,
       "doc": "rules/gb403",
       "id": "GB403",
@@ -517,7 +517,7 @@
     {
       "category": "hygiene",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 476,
       "default": false,
       "doc": "rules/gb404",
       "id": "GB404",
@@ -556,7 +556,7 @@
     {
       "category": "client-integrity",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 602,
       "default": false,
       "doc": "rules/gb503",
       "id": "GB503",
@@ -569,7 +569,7 @@
     {
       "category": "client-integrity",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 656,
       "default": false,
       "doc": "rules/gb504",
       "id": "GB504",
@@ -621,7 +621,7 @@
     {
       "category": "ecosystem",
       "confidence": "high",
-      "cwe": null,
+      "cwe": 532,
       "default": false,
       "doc": "rules/gb904",
       "id": "GB904",
@@ -660,7 +660,7 @@
     {
       "category": "ecosystem",
       "confidence": "high",
-      "cwe": null,
+      "cwe": 770,
       "default": true,
       "doc": "rules/gb910",
       "id": "GB910",
@@ -673,7 +673,7 @@
     {
       "category": "ecosystem",
       "confidence": "high",
-      "cwe": null,
+      "cwe": 20,
       "default": true,
       "doc": "rules/gb911",
       "id": "GB911",
@@ -686,7 +686,7 @@
     {
       "category": "ecosystem",
       "confidence": "medium",
-      "cwe": null,
+      "cwe": 20,
       "default": true,
       "doc": "rules/gb921",
       "id": "GB921",

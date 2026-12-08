@@ -17,7 +17,7 @@ static META: RuleMeta = RuleMeta {
     name: "busy-loop-without-yield",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(835),
     targets: crate::TargetMask::ANY,
     contexts: ContextMask::CLIENT,
     summary: "a while true loop never yields",

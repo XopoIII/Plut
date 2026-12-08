@@ -15,7 +15,7 @@ static META: RuleMeta = RuleMeta {
     name: "ignored-pcall-result",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(703),
     targets: crate::TargetMask::ANY,
     contexts: ContextMask::ALL,
     summary: "a pcall runs as a statement and its result is discarded",

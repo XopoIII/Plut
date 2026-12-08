@@ -16,7 +16,7 @@ static META: RuleMeta = RuleMeta {
     name: "instance-new-computed-class",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(470),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER.union(ContextMask::CLIENT),
     summary: "Instance.new receives a class chosen at runtime",

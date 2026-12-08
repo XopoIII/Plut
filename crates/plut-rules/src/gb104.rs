@@ -27,7 +27,7 @@ static META: RuleMeta = RuleMeta {
     name: "datastore-key-from-instance-name",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(20),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a DataStore key built from Player.Name can collide or lose data",

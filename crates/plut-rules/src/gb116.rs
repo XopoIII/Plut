@@ -23,7 +23,7 @@ pub static GB116: crate::RuleMeta = crate::RuleMeta {
     name: "unbounded-blink-field-reaches-sink",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(20),
     targets: crate::TargetMask::ROBLOX,
     contexts: crate::ContextMask::SERVER,
     summary: "a BlinkBlox client field has no declared range and reaches a sink",

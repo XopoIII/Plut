@@ -15,7 +15,7 @@ static META: RuleMeta = RuleMeta {
     name: "find-first-child-without-check",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(476),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::ALL,
     summary: "FindFirstChild is indexed without checking for nil",

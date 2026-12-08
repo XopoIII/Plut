@@ -15,7 +15,7 @@ static META: RuleMeta = RuleMeta {
     name: "client-script-hiding",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(656),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::CLIENT,
     summary: "client code hides a LocalScript instead of securing it",

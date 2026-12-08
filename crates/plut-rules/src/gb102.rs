@@ -15,7 +15,7 @@ static META: RuleMeta = RuleMeta {
     name: "invoke-client",
     severity: Severity::Error,
     confidence: plut_core::Confidence::High,
-    cwe: None,
+    cwe: Some(400),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "RemoteFunction:InvokeClient can hang a server thread forever",

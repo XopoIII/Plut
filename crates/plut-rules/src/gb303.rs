@@ -24,7 +24,7 @@ static META: RuleMeta = RuleMeta {
     name: "shared-module-touches-server-api",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(653),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SHARED_ONLY,
     summary: "a shared module names a server-only service",

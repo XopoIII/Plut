@@ -23,7 +23,7 @@ static META: RuleMeta = RuleMeta {
     name: "unvalidated-utf8-and-table-bomb",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(20),
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a client string or table reaches a sink without a length or shape check",

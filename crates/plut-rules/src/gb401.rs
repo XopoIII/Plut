@@ -21,7 +21,7 @@ static META: RuleMeta = RuleMeta {
     name: "connection-without-disconnect",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(401),
     targets: crate::TargetMask::ANY,
     contexts: ContextMask::ALL,
     summary: "this file connects a signal and never disconnects it",

@@ -16,7 +16,7 @@ static META: RuleMeta = RuleMeta {
     name: "string-growth-in-unbounded-loop",
     severity: Severity::Warning,
     confidence: plut_core::Confidence::Medium,
-    cwe: None,
+    cwe: Some(400),
     targets: crate::TargetMask::ANY,
     contexts: ContextMask::ALL,
     summary: "a string is concatenated onto itself inside an unbounded loop",
