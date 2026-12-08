@@ -7,6 +7,14 @@ description: Scan the scripts in an open place through Studio's MCP server.
 analyzer the command line runs on a Rojo tree. There is no plugin and no local HTTP
 server: Studio already ships an MCP server, and Plut is a client of it.
 
+## Why not a plugin?
+
+A Studio plugin is Luau running inside Studio, so it cannot start the Rust analyzer.
+It would need a local HTTP server in Plut just to reach it, which is more moving parts
+than the MCP path, not fewer. Studio already exposes the open place, and `plut studio`
+is a client of that. A plugin that only adds the in-Studio UI (markers, jump to line)
+is a separate request, and the local server it needs is the piece to design first.
+
 ## Requirements
 
 - Roblox Studio with the built-in MCP server. The current Studio installs include it.

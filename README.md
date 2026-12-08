@@ -78,11 +78,23 @@ From source:
 cargo install --git https://github.com/XopoIII/Plut
 ```
 
-The project model is also a library:
+The project model and the rules are also libraries:
 
 ```sh
-cargo add plut-core
+cargo add plut-core plut-rules
 ```
+
+```rust
+use plut_rules::gb101::Gb101;
+use plut_rules::{FileCtx, Rule};
+
+// `file` is a plut-core SourceFile, `parsed` a plut-syntax ParsedFile.
+let ctx = FileCtx { file: &file, parsed: &parsed, dependencies: &[] };
+let findings = Gb101.check(&ctx);
+```
+
+Every rule is a type behind the `Rule` trait, so a tool can run one rule, a ruleset or
+the whole registry over a file.
 
 ## Use
 
