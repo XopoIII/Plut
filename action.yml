@@ -1,5 +1,5 @@
 name: Plut Luau Security Scanner
-description: Static security scanner for Luau and Roblox: client-to-server trust-boundary bugs, SARIF, baselines and custom rules.
+description: Static security scanner for Luau and Roblox, with client-to-server bugs, SARIF and baselines.
 author: XopoIII
 branding:
   icon: shield
