@@ -195,7 +195,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: XopoIII/Plut@v2.16.0
+      - uses: XopoIII/Plut@v2.16.1
         with:
           path: .
           args: --format sarif

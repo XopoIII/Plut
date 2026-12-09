@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.16.1 - 2026-12-09
+
+### Fixed
+
+- The composite action metadata parses for GitHub Marketplace: the description no
+  longer contains an unquoted `: `, which made the "Release Action" section disappear.
+
 ## v2.16.0 - 2026-12-09
 
 ### Added
