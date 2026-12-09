@@ -10,7 +10,7 @@ inputs:
     required: false
     default: .
   args:
-    description: Extra arguments passed before the path, such as --format sarif, --baseline plut-baseline.json, --deny error, or --write-baseline.
+    description: Extra arguments before the path, such as --format sarif, --baseline FILE, --deny error or --write-baseline.
     required: false
     default: ""
   version:
