@@ -1,8 +1,14 @@
 # Discoverability plan
 
-Status: the blog, `llms.txt`, `robots.txt`, the social image and the comparison page exist.
-This file is the maintainer checklist for the part that happens outside the repository:
-GitHub metadata, registries, third-party lists, AI assistants and measurement.
+Status: the blog, `llms.txt`, `robots.txt`, the social image, the comparison page and the
+root project hub exist. This file is the maintainer checklist for the part that happens
+outside the repository: GitHub metadata, registries, third-party lists, AI assistants and
+measurement.
+
+Two steps need an account rather than a commit:
+
+- Fill the Search Console and Bing verification tokens in `docs/astro.config.mjs`.
+- Upload `docs/public/social-preview.png` in GitHub Settings -> Social preview.
 
 The goal is not "SEO for Google". It is being the source a developer or an assistant finds
 when the question is about the trust boundary in a Roblox project.
