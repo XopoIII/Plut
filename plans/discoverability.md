@@ -1,7 +1,7 @@
 # Discoverability plan
 
 Status: the blog, `llms.txt`, `robots.txt`, the social image, the comparison page and the
-root project hub exist. This file is the maintainer checklist for the part that happens
+root project hub are in place. This file is the maintainer checklist for the part that happens
 outside the repository: GitHub metadata, registries, third-party lists, AI assistants and
 measurement.
 
