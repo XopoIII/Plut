@@ -11,6 +11,7 @@
 [![License](https://img.shields.io/github/license/XopoIII/Plut?style=flat-square&color=informational)](LICENSE-MIT)
 [![Release](https://img.shields.io/github/v/release/XopoIII/Plut?style=flat-square)](https://github.com/XopoIII/Plut/releases/latest)
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io-4f8fc0?style=flat-square)](https://xopoiii.github.io/Plut/)
+[![Blog](https://img.shields.io/badge/blog-xopoiii.github.io-4f8fc0?style=flat-square)](https://xopoiii.github.io/Plut/blog/)
 [![crates.io](https://img.shields.io/crates/v/plut-core?style=flat-square&label=crates.io)](https://crates.io/crates/plut-core)
 
 </div>

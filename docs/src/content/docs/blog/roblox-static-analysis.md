@@ -26,7 +26,9 @@ That is a data-flow question, and it is the gap Plut fills.
 - **Plut** follows a value from a client entry point to a server sink, across locals,
   functions and required modules.
 
-The tools compose. A project can run all four and get different answers from each.
+The tools compose. A project can run all four and get different answers from each. The
+[comparison page](/Plut/guides/comparison/) has the full table with the boundary each one
+owns.
 
 ## The shape a linter misses
 
