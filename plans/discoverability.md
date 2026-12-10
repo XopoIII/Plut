@@ -5,10 +5,9 @@ root project hub are in place. This file is the maintainer checklist for the par
 outside the repository: GitHub metadata, registries, third-party lists, AI assistants and
 measurement.
 
-Two steps need an account rather than a commit:
-
-- Fill the Search Console and Bing verification tokens in `docs/astro.config.mjs`.
-- Upload `docs/public/social-preview.png` in GitHub Settings -> Social preview.
+There is no Search Console or Bing property, and no verification meta tag to maintain. The
+social preview is uploaded. Measurement is GitHub Insights and the manual AI prompt set
+below.
 
 The goal is not "SEO for Google". It is being the source a developer or an assistant finds
 when the question is about the trust boundary in a Roblox project.
@@ -84,10 +83,10 @@ title. Do not add a second introduction above it.
 
 No analytics. Use the sources that already exist:
 
-- Search Console: queries, pages, impressions, CTR and the Generative AI performance report.
-- Bing Webmaster: the same pages and the sitemap.
 - GitHub Insights -> Traffic -> Top search terms, stars, forks and clones.
 - The root hub at <https://xopoiii.github.io/> links both projects.
+- The sitemap and `llms.txt` are still served; the project does not depend on a search
+  console property for them.
 
 Ask the same ten questions once a month in ChatGPT, Claude, Gemini and Perplexity:
 

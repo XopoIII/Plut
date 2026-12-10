@@ -58,29 +58,6 @@ const sidebar = [
 	},
 ];
 
-// Fill these in after creating the properties in each console. The tokens are public:
-// they only prove that the person who controls this repository asked for verification.
-const verification = {
-	google: '',
-	bing: '',
-	yandex: '',
-};
-
-const verificationTags = [
-	verification.google && {
-		tag: 'meta',
-		attrs: { name: 'google-site-verification', content: verification.google },
-	},
-	verification.bing && {
-		tag: 'meta',
-		attrs: { name: 'msvalidate.01', content: verification.bing },
-	},
-	verification.yandex && {
-		tag: 'meta',
-		attrs: { name: 'yandex-verification', content: verification.yandex },
-	},
-].filter(Boolean);
-
 const siteUrl = 'https://xopoiii.github.io/Plut/';
 const ogImage = `${siteUrl}og.png`;
 
@@ -133,7 +110,6 @@ export default defineConfig({
 				{ tag: 'meta', attrs: { name: 'keywords', content: 'Plut, Luau, Roblox, static analysis, security, taint analysis, client to server, trust boundary, SARIF, MCP' } },
 				{ tag: 'meta', attrs: { name: 'author', content: 'XopoIII' } },
 				{ tag: 'meta', attrs: { name: 'robots', content: 'index, follow' } },
-				...verificationTags,
 				{ tag: 'script', attrs: { type: 'application/ld+json' }, content: JSON.stringify(jsonLd) },
 			],
 			sidebar,
