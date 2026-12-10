@@ -48,11 +48,18 @@ notes should name the rule or the integration that changed, not only the version
 
 Add the project only where it fits the list's stated rules. One line, no marketing.
 
-- `awesome-roblox` and `awesome-luau`: check the current contribution guide first.
-- `awesome-static-analysis`: the "Other languages" or a rules/tools section, if Luau fits.
+- `awesome-roblox` requires **20 stars** and an open-source repository. Plut is below that
+  number today; submit after it qualifies, not before.
+- `awesome-static-analysis` requires **six months of history, 20 stars and more than one
+  human contributor**. Do not open the PR early; the maintainers close it.
+- `awesome-luau` lists npm packages that follow a specific package standard. Plut is a
+  binary and a crates.io library, so it is not a fit.
 - `awesome-rust`: only if the tool fits the current category, not as a drive-by.
 - Lua Weekly, Rust Weekly / This Week in Rust, Console.dev: a short release note where the
   format allows it.
+
+Until the star threshold, the working third-party channels are DevForum, Reddit, HN,
+Lobsters, the Roblox OSS Discord and the root project hub.
 - DevForum, Community Resources: one thread with the demo, the limitations and the link.
 - r/robloxgamedev, Show HN, Lobsters, Bluesky/Mastodon: one post per launch, not a drip.
 
