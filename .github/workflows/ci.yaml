@@ -90,6 +90,9 @@ jobs:
           cache: npm
           cache-dependency-path: docs/package-lock.json
 
+      - name: Blog front matter
+        run: sh scripts/check-blog.sh
+
       - name: Install dependencies
         working-directory: ./docs
         run: npm ci
@@ -97,6 +100,9 @@ jobs:
       - name: Build
         working-directory: ./docs
         run: npm run build
+
+      - name: Built site assets
+        run: sh scripts/check-site.sh
 
   ci:
     needs: ["fmt"]

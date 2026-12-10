@@ -1,10 +1,11 @@
 [package]
 name = "plut-taint"
-description = "Interprocedural taint analysis for Plut"
+description = "Interprocedural taint analysis for Plut, a Luau and Roblox security analyzer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true

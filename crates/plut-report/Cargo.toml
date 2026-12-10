@@ -1,10 +1,11 @@
 [package]
 name = "plut-report"
-description = "Human, JSON and SARIF output for Plut"
+description = "Human, JSON, SARIF and baseline output for Plut, a Luau and Roblox security analyzer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true

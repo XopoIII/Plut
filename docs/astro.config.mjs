@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightBlog from 'starlight-blog';
 import starlightLinksValidator from 'starlight-links-validator';
 
 // The rule groups come from the catalog, so the sidebar cannot drift from the rules.
@@ -50,10 +51,38 @@ const sidebar = [
 			'guides/fixes',
 			'guides/stability',
 			'guides/limitations',
+			'guides/comparison',
+			'about',
 			'changelog',
 		],
 	},
 ];
+
+// Fill these in after creating the properties in each console. The tokens are public:
+// they only prove that the person who controls this repository asked for verification.
+const verification = {
+	google: '',
+	bing: '',
+	yandex: '',
+};
+
+const verificationTags = [
+	verification.google && {
+		tag: 'meta',
+		attrs: { name: 'google-site-verification', content: verification.google },
+	},
+	verification.bing && {
+		tag: 'meta',
+		attrs: { name: 'msvalidate.01', content: verification.bing },
+	},
+	verification.yandex && {
+		tag: 'meta',
+		attrs: { name: 'yandex-verification', content: verification.yandex },
+	},
+].filter(Boolean);
+
+const siteUrl = 'https://xopoiii.github.io/Plut/';
+const ogImage = `${siteUrl}og.png`;
 
 const jsonLd = {
 	'@context': 'https://schema.org',
@@ -63,7 +92,8 @@ const jsonLd = {
 	operatingSystem: 'Linux, macOS, Windows',
 	description:
 		'A precise static security analyzer for Luau and Roblox projects. It follows client-controlled values to the server state they should never reach.',
-	url: 'https://xopoiii.github.io/Plut/',
+	url: siteUrl,
+	image: ogImage,
 	codeRepository: 'https://github.com/XopoIII/Plut',
 	license: 'https://github.com/XopoIII/Plut/blob/main/LICENSE-MIT',
 	author: { '@type': 'Person', name: 'XopoIII' },
@@ -75,6 +105,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'Plut',
+			favicon: '/favicon.svg',
 			disable404Route: true,
 			description:
 				'Plut is a static security analyzer for Luau and Roblox projects. It follows client-controlled values to the server state they should never reach.',
@@ -82,18 +113,27 @@ export default defineConfig({
 			editLink: { baseUrl: 'https://github.com/XopoIII/Plut/edit/main/docs/' },
 			lastUpdated: true,
 			customCss: ['./src/styles/custom.css'],
-			plugins: [starlightLinksValidator()],
+			components: { Head: './src/components/Head.astro' },
+			plugins: [
+				starlightBlog({
+					title: 'Blog',
+					postCount: 10,
+					recentPostCount: 5,
+					authors: {
+						xopoiii: {
+							name: 'XopoIII',
+							url: 'https://github.com/XopoIII',
+						},
+					},
+					metrics: { readingTime: true },
+				}),
+				starlightLinksValidator(),
+			],
 			head: [
 				{ tag: 'meta', attrs: { name: 'keywords', content: 'Plut, Luau, Roblox, static analysis, security, taint analysis, client to server, trust boundary, SARIF, MCP' } },
 				{ tag: 'meta', attrs: { name: 'author', content: 'XopoIII' } },
 				{ tag: 'meta', attrs: { name: 'robots', content: 'index, follow' } },
-				{ tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
-				{ tag: 'meta', attrs: { property: 'og:title', content: 'Plut - static security analyzer for Luau and Roblox' } },
-				{ tag: 'meta', attrs: { property: 'og:description', content: 'Follow client data to the server state it should never reach. Precise static analysis for Luau and Roblox projects.' } },
-				{ tag: 'meta', attrs: { property: 'og:url', content: 'https://xopoiii.github.io/Plut/' } },
-				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
-				{ tag: 'meta', attrs: { name: 'twitter:title', content: 'Plut - static security analyzer for Luau and Roblox' } },
-				{ tag: 'meta', attrs: { name: 'twitter:description', content: 'Follow client data to the server state it should never reach.' } },
+				...verificationTags,
 				{ tag: 'script', attrs: { type: 'application/ld+json' }, content: JSON.stringify(jsonLd) },
 			],
 			sidebar,

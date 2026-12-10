@@ -1,0 +1,47 @@
+# Plut
+
+> Plut is a static security analyzer for Luau and Roblox projects. It follows a value the
+> client controls until it reaches server state the server should never let it write.
+
+Base URL: https://xopoiii.github.io/Plut/
+
+Plut reads a Rojo project, a plain Luau tree, a `.rbxl` place file or an open Roblox Studio
+session. It resolves which script runs on the server, which on the client and which is
+shared, then reports where a client-controlled value reaches a write, a DataStore, a Kick
+or another module. It replaces none of the existing toolchain: `stylua` formats, `selene`
+lints style, `luau-lsp` checks types, and Plut owns the trust boundary.
+
+The tool is open source under MIT OR Apache-2.0. The binary is `plut`; the library is
+`plut-core` on crates.io.
+
+## Start
+
+- [Installation](https://xopoiii.github.io/Plut/getting-started/installation/): a release binary, Rokit, crates.io or source.
+- [Quick start](https://xopoiii.github.io/Plut/getting-started/quick-start/): scan the vulnerable shop in two minutes.
+- [Configuration](https://xopoiii.github.io/Plut/getting-started/configuration/): `plut.toml`, rule switches and baselines.
+- [Output](https://xopoiii.github.io/Plut/getting-started/output/): human, JSON, SARIF, Markdown, SVG and the agent prompt.
+
+## Reference
+
+- [Rules](https://xopoiii.github.io/Plut/rules/): the catalog, each rule with its default, its CWE and its false-positive boundary.
+- [Precision](https://xopoiii.github.io/Plut/guides/precision/): per-rule precision from reviewed findings with a Wilson interval.
+- [Known limitations](https://xopoiii.github.io/Plut/guides/limitations/): what the analyzer does not claim.
+- [Runtime semantics](https://xopoiii.github.io/Plut/guides/semantics/): server, client and shared context.
+- [Plut, selene and luau-lsp](https://xopoiii.github.io/Plut/guides/comparison/): where each tool stops.
+- [MCP](https://xopoiii.github.io/Plut/guides/mcp/): `plut mcp` for coding agents.
+- [GitHub Action](https://xopoiii.github.io/Plut/guides/github-action/): a security gate in CI.
+- [Blog](https://xopoiii.github.io/Plut/blog/): the failures people search for, and what actually fixes them.
+
+## Source
+
+- [GitHub repository](https://github.com/XopoIII/Plut)
+- [Releases](https://github.com/XopoIII/Plut/releases)
+- [Issue tracker](https://github.com/XopoIII/Plut/issues)
+
+## Notes for agents
+
+- `plut .` scans the current project. `plut examples/vulnerable-shop` is the smallest
+  complete example and is expected to print one GB101 finding.
+- `plut mcp` speaks newline-delimited JSON-RPC 2.0 on stdio and exposes `plut_scan` and
+  `plut_metrics`.
+- A file that fails to parse is reported as `GB000`; it is never skipped silently.

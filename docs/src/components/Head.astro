@@ -1,0 +1,33 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+
+const { entry, id } = Astro.locals.starlightRoute;
+const data = entry.data as Record<string, any>;
+
+const fallback = 'Plut is a static security analyzer for Luau and Roblox projects.';
+const title = typeof data.title === 'string' ? data.title : 'Plut';
+const description =
+	typeof data.description === 'string'
+		? data.description
+		: typeof data.excerpt === 'string'
+			? data.excerpt
+			: fallback;
+
+const base = Astro.site ?? new URL('https://xopoiii.github.io');
+const basePath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const image = new URL(`${basePath}og.png`, base).href;
+const isPost = id.startsWith('blog/') && id !== 'blog';
+const published = data.date instanceof Date ? data.date.toISOString() : undefined;
+---
+
+<Default />
+
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Plut - follow client data to the server state it should never reach" />
+{isPost && published && <meta property="article:published_time" content={published} />}
+
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={image} />

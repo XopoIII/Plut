@@ -3,6 +3,10 @@ title: Installation
 description: Install Plut from a release, Rokit or source.
 ---
 
+Plut ships as a prebuilt binary for Linux x86_64, macOS arm64/Intel and Windows x86_64, or
+installs with Rokit, crates.io or Cargo. The built-in scan needs no runtime; custom rules
+need `luneblox` on `PATH`. Start with the binary, then pin a release in CI.
+
 ## Prebuilt binary
 
 Every [GitHub release](https://github.com/XopoIII/Plut/releases) carries a binary for

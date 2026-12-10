@@ -16,6 +16,7 @@ version = "2.16.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/XopoIII/Plut"
+homepage = "https://xopoiii.github.io/Plut/"
 rust-version = "1.100"
 keywords = ["roblox", "luau", "security", "static-analysis", "linter"]
 categories = ["development-tools", "command-line-utilities"]

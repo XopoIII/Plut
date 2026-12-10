@@ -3,6 +3,10 @@ title: Quick start
 description: Scan a project, read a finding and wire the result into CI.
 ---
 
+Run `plut` in a project root. It resolves the run context, scans the Luau and prints the
+findings with a file count. The smallest complete example is `plut examples/vulnerable-shop`:
+it reports one GB101 finding and stays quiet on the safe handler next to it.
+
 ## Scan
 
 ```sh

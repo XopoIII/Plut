@@ -15,16 +15,22 @@
 
 </div>
 
-Plut reads a Rojo project, a plain Luau tree, a `.rbxl` place file or an open Roblox
-Studio session, works out which script runs on the server, which on the client and which
-is shared, then reports where a value the client controls reaches an operation the server
-trusts. LuneBlox and Lute projects use the same pipeline with runtime-specific source and
-sink rules.
+**Plut is a static security analyzer for Luau and Roblox projects.** It follows the value a
+client controls from a `RemoteEvent`, `RemoteFunction` or BlinkBlox event until it reaches
+server state the server should never let it write. It reads a Rojo project, a plain tree, a
+`.rbxl` place file or an open Studio session. It is not a linter, a formatter or a runtime
+anti-cheat.
 
-Read the documentation at <https://xopoiii.github.io/Plut/>.
+Read the documentation at <https://xopoiii.github.io/Plut/>, the
+[blog](https://xopoiii.github.io/Plut/blog/) for the failures people search for, or the
+[`llms.txt`](https://xopoiii.github.io/Plut/llms.txt) map for coding agents. LuneBlox and
+Lute projects use the same pipeline with runtime-specific source and sink rules. More
+projects are listed at <https://xopoiii.github.io/>.
 
 It replaces none of your tools. `stylua` formats, `selene` lints style, `luau-lsp` checks
-types. Plut owns the trust boundary.
+types. Plut owns the trust boundary. The
+[comparison page](https://xopoiii.github.io/Plut/guides/comparison/) states where each tool
+stops.
 
 ## Why
 
@@ -54,6 +60,35 @@ Nothing in the existing toolchain says a word about this file. Plut does.
 - Runs project-specific rules written in Luau, with an AST and taint facts.
 - Speaks MCP on stdio for coding agents and LSP on stdio for editors.
 - Suggests fixes and measures maintainability metrics.
+
+## When to use it
+
+- The game has `RemoteEvent` or `RemoteFunction` handlers that write currency, inventory,
+  progression or moderation state.
+- A value crosses a module, and a single-file review keeps missing it.
+- A legacy codebase needs a baseline before it can adopt a security gate.
+- A coding agent needs a deterministic finding instead of a model's opinion.
+- CI should fail when a new client-to-server path appears.
+
+## When not to use it
+
+- The question is formatting, style or types. Use `stylua`, `selene` and `luau-lsp`.
+- You need a runtime anti-cheat or a sandbox. Plut is a static analyzer.
+- You need proof that a game is secure. A quiet run is not that proof.
+- The project has no server code and no client-to-server boundary.
+
+## How it compares
+
+| Question | Tool |
+| --- | --- |
+| Is the code formatted? | `stylua` |
+| Is it idiomatic, and does it misuse the standard library? | `selene` |
+| Does it type-check, and what is this symbol? | `luau-lsp` |
+| Did a client-controlled value reach a trusted server operation? | Plut |
+
+The tools compose. The
+[comparison page](https://xopoiii.github.io/Plut/guides/comparison/) has the table with the
+boundary each one owns.
 
 ## Install
 
@@ -279,6 +314,14 @@ the crossing of the trust boundary.
 **What does it not do?** It does not format, lint style, or type check. `stylua` formats,
 `selene` lints style, `luau-lsp` checks types.
 
+**Does Plut replace selene and luau-lsp?** No. They answer different questions: style,
+types, and the client-to-server boundary. See the
+[comparison page](https://xopoiii.github.io/Plut/guides/comparison/).
+
+**Does a quiet run prove the game is secure?** No. It means the analyzer found no shape it
+reports. The [limitations guide](https://xopoiii.github.io/Plut/guides/limitations/) lists
+what it deliberately leaves alone.
+
 **Does it support Roblox Studio and place files?** Yes. `plut studio` reads an open place
 through Studio's MCP server. `plut place game.rbxl` reads `.rbxl`, `.rbxlx`, `.rbxm` and
 `.rbxmx` files without Studio or Rojo.
@@ -289,7 +332,7 @@ badge, plus a baseline file for adopting it on a legacy codebase.
 **Can I add my own rules?** Yes. Put Luau files in `.plut/rules/`; they run through
 `luneblox` and report through the same output path.
 
-**How do I use it in CI?** Use the composite action `XopoIII/Plut@v2.15.0`, or run the
+**How do I use it in CI?** Use the composite action `XopoIII/Plut@v2.16.1`, or run the
 binary with `--format sarif`. The step fails when a finding is at or above the deny level.
 
 **Is it free and open source?** Yes, licensed under MIT or Apache-2.0.

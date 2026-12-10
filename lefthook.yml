@@ -24,6 +24,11 @@ pre-commit:
       # Every artefact in this repository is written in English.
       run: sh scripts/check-english.sh {staged_files}
 
+    blog:
+      glob: "docs/src/content/docs/blog/*.md"
+      # Front matter, excerpt length and a link into the docs are part of a post.
+      run: sh scripts/check-blog.sh
+
     cargo-deny:
       glob: "{Cargo.lock,deny.toml,*Cargo.toml}"
       run: cargo deny check

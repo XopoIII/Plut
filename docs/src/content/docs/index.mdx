@@ -2,6 +2,57 @@
 title: Plut
 description: Plut is a precise static security analyzer for Luau and Roblox projects. It follows client-controlled values to the server state they should never reach.
 template: splash
+head:
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: |
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Plut?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Plut is a static security analyzer for Luau and Roblox projects. It follows a client-controlled value from a remote handler to the server state it should never reach, and reports the path with a rule, a location and a fix."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Plut replace selene or luau-lsp?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. selene checks style and standard-library usage, luau-lsp checks types, and Plut checks the client-to-server trust boundary. The tools compose."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does a quiet run prove the game is secure?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. A quiet run means the analyzer found no shape it reports. The known limitations page lists what it deliberately leaves alone."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What does Plut not do?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "It does not format, lint style or type check. stylua formats, selene lints style and luau-lsp checks types; Plut owns the client-to-server trust boundary."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is Plut different from a linter?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A linter checks local code quality. Plut follows a remote argument across modules until it reaches a write, a DataStore, a Kick or another module."
+            }
+          }
+        ]
+      }
 hero:
   tagline: Follow client data to the server state it should never reach. Quiet on code that checks, exact about the code that does not.
   actions:
@@ -11,6 +62,9 @@ hero:
     - text: Rules
       link: /Plut/rules/
       variant: minimal
+    - text: Blog
+      link: https://xopoiii.github.io/Plut/blog/
+      variant: minimal
     - text: GitHub
       link: https://github.com/XopoIII/Plut
       icon: external
@@ -18,6 +72,29 @@ hero:
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+**Plut is a static security analyzer for Luau and Roblox projects.** It follows a value the
+client controls from a remote handler to the server state it should never reach. It reads a
+Rojo project, a plain Luau tree, a place file or an open Studio session, and reports the path
+with a rule, a location and a fix. It is not a linter, a formatter or a runtime anti-cheat.
+
+## When to use it
+
+- The game has `RemoteEvent` or `RemoteFunction` handlers that write currency, inventory,
+  progression or moderation state.
+- A value crosses a module, and a single-file review keeps missing it.
+- A legacy codebase needs a baseline before it can adopt a security gate.
+- A coding agent needs a deterministic finding instead of a model's opinion.
+
+## When not to use it
+
+- The question is formatting, style or types. Use `stylua`, `selene` and `luau-lsp`.
+- You need a runtime anti-cheat or a sandbox. Plut is a static analyzer.
+- You need proof that a game is secure. A quiet run is not that proof.
+
+The [comparison page](/Plut/guides/comparison/) states where each tool stops. The
+[blog](https://xopoiii.github.io/Plut/blog/) answers the failures people search for, and the
+[`llms.txt`](https://xopoiii.github.io/Plut/llms.txt) map is the short path for coding agents.
 
 ## The trust boundary
 
@@ -67,7 +144,7 @@ controlled by the client reaches an operation the server trusts.
 follows a remote argument across modules until it reaches a write, a DataStore, a Kick,
 or another module.
 
-**How do I run it in CI?** Use the composite action `XopoIII/Plut@v2.14.0`, or run
+**How do I run it in CI?** Use the composite action `XopoIII/Plut@v2.16.1`, or run
 the binary with `--format sarif`. The step fails when a finding is at or above the deny
 level.
 

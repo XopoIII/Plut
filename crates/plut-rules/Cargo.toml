@@ -1,10 +1,11 @@
 [package]
 name = "plut-rules"
-description = "Rule trait and built-in rules for Plut"
+description = "Rule trait and built-in security rules for Plut, a Luau and Roblox analyzer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true

@@ -3,6 +3,10 @@ title: "Precision"
 description: Per-rule precision from reviewed findings, with a Wilson interval.
 ---
 
+`plut precision` turns a file of reviewed findings into a per-rule table with checked and
+confirmed counts, a point estimate and a Wilson 95% interval. A claim about precision then
+carries its sample size instead of resting on one happy case.
+
 Plut can count its findings on its own. Deciding whether one is real needs a person.
 `plut precision` turns a file of reviewed findings into a per-rule table with a Wilson
 95% interval, so a precision claim always carries its sample size.

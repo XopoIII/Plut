@@ -1,10 +1,11 @@
 [package]
 name = "plut-syntax"
-description = "Luau parsing and source spans for Plut"
+description = "Luau parsing and source spans for Plut, a Luau and Roblox security analyzer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true

@@ -1,10 +1,11 @@
 [package]
 name = "plut-cli"
-description = "The plut command line"
+description = "Static security analysis for Luau and Roblox: client-to-server taint, SARIF, baselines and MCP"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true

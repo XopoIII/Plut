@@ -1,0 +1,86 @@
+---
+title: "Why a client-side anti-cheat script cannot secure a Roblox game"
+date: 2026-12-10
+excerpt: "A check that runs on the client can be removed before it runs. It can still kick an honest player, so keep the decision on the server."
+description: "A check that runs on the client can be removed before it runs. It can still kick an honest player, so keep the decision on the server."
+tags:
+  - client integrity
+  - anti-cheat
+authors:
+  - xopoiii
+---
+
+A client-side anti-cheat script is not a boundary. The exploiter controls the client: the
+code, the events, the values and the moment the check runs. Roblox's own guidance says any
+security measure that relies on client-side enforcement will eventually be bypassed.
+
+What a client check can do is produce a signal. What it cannot do is decide.
+
+## The signal is not the decision
+
+The executor-detection threads keep rediscovering the same few signals: `Stats` instance
+counts, the log history, a service a decompiler creates, an asset fetch status. Each has
+been patched, each false-positives on ordinary play, and none of them is proof.
+
+```lua
+local Stats = game:GetService("Stats")
+local before = Stats.InstanceCount
+if Stats.InstanceCount ~= before then
+	player:Kick("detected")
+end
+```
+
+```text
+warning[GB503] Client.luau:3:5
+  this client detection uses `Stats.InstanceCount`
+```
+
+[GB503](/Plut/rules/gb503/) is opt-in because the signal is a review prompt, not a verdict.
+The same check used for telemetry, with no `Kick`, is not a detection.
+
+## Kick from the client kicks the wrong person
+
+A `Kick` call in client code runs on that client. It can disconnect the honest player who
+cannot remove the check. It cannot remove the exploiter, who simply deletes the call.
+
+```text
+warning[GB501] Detector.luau:3:2
+  client code calls Kick
+```
+
+[GB501](/Plut/rules/gb501/) reports the client `Kick` because the decision belongs on the
+server. Send the observation to the server, combine it with server-side state such as rate,
+position, reach or economy, and let the server decide whether to log, rate-limit or remove
+the player.
+
+## Hiding the script does not help
+
+`script.Parent = nil` and `getfenv().script = nil` make a casual explorer work harder. The
+bytecode is still on the client and the garbage collector still holds it. [GB504](/Plut/rules/gb504/)
+reports the pattern for the same reason: it is not a boundary.
+
+## What belongs on the server
+
+- **Movement:** validate speed, teleport distance and collision state against the server's
+  view. Server authority, where it fits, prevents entire classes of movement cheating.
+- **Combat:** validate range, line of sight, cooldown and the target's state. Do not accept
+  a damage number from the client.
+- **Economy:** compute prices and rewards from server data, and make writes idempotent.
+- **Detection:** accept a client observation as one input, never as the verdict.
+
+A client check can still improve the experience: it can warn, collect a diagnostic or make
+a cheat less convenient. It cannot be the thing that protects the server. The official
+[Security and cheat mitigation tactics](https://create.roblox.com/docs/scripting/security/security-tactics)
+page states the principle and the limits.
+
+## Review the whole detector
+
+A detector is usually a file with a `Kick`, a few signals and a remote. Review the server
+side of that remote first: if the server accepts a "player is cheating" message and kicks
+on it, the exploiter can send the message about someone else. [GB106](/Plut/rules/gb106/)
+covers authorization by name; the same lesson applies to authorization by a client claim.
+
+Run `PLUT_ALL_RULES=1 plut .` to see the opt-in client-integrity rules, then decide which
+findings are real. The [rule catalog](/Plut/rules/) explains the boundary of each one, and
+the [limitations guide](/Plut/guides/limitations/) states what a static scan can and cannot
+prove about a detector.

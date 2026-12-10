@@ -1,0 +1,6 @@
+# The path-scoped file. Search engines read the host root at
+# https://xopoiii.github.io/robots.txt, which lists both project sitemaps.
+User-agent: *
+Allow: /
+
+Sitemap: https://xopoiii.github.io/Plut/sitemap-index.xml

@@ -1,10 +1,11 @@
 [package]
 name = "plut-core"
-description = "Project model, run context and diagnostics for Plut"
+description = "Project model, run context and diagnostics for Plut, a static security analyzer for Luau and Roblox"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true
