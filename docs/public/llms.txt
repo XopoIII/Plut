@@ -25,6 +25,8 @@ The tool is open source under MIT OR Apache-2.0. The binary is `plut`; the libra
 
 - [Rules](https://xopoiii.github.io/Plut/rules/): the catalog, each rule with its default, its CWE and its false-positive boundary.
 - [Precision](https://xopoiii.github.io/Plut/guides/precision/): per-rule precision from reviewed findings with a Wilson interval.
+- [Backdoors in free models](https://xopoiii.github.io/Plut/guides/backdoors/): the four code-execution rules, `--ruleset backdoor` and what static analysis cannot see.
+- [VS Code](https://xopoiii.github.io/Plut/guides/editor/): the extension, binary resolution and its settings.
 - [Known limitations](https://xopoiii.github.io/Plut/guides/limitations/): what the analyzer does not claim.
 - [Runtime semantics](https://xopoiii.github.io/Plut/guides/semantics/): server, client and shared context.
 - [Plut, selene and luau-lsp](https://xopoiii.github.io/Plut/guides/comparison/): where each tool stops.

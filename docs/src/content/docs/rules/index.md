@@ -14,6 +14,8 @@ A rule belongs to one family, and `--ruleset NAME` runs only that family. The fa
 `trust-boundary`, `code-execution`, `isolation-runtime`, `hygiene`, `client-integrity`,
 `data-concurrency`, `luneblox`, `lute`, `ecosystem` and `infrastructure`. A ruleset
 narrows the run; it does not turn a rule on, so a rule that is off by default stays off.
+`--ruleset backdoor` is an alias for `code-execution`; see
+[Backdoors in free models](/Plut/guides/backdoors/).
 
 | ID | Rule | Severity | Confidence | Targets | CWE | Default |
 | --- | --- | --- | --- | --- | --- | --- |
