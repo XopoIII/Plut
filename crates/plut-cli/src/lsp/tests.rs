@@ -24,6 +24,44 @@ fn a_document_reports_a_server_finding() {
 }
 
 #[test]
+fn initialize_advertises_push_diagnostics() {
+    let result = super::initialize_result();
+    assert_eq!(result["capabilities"]["textDocumentSync"], 1);
+    assert!(result["capabilities"].get("diagnosticProvider").is_none());
+    assert_eq!(result["serverInfo"]["name"], "plut");
+}
+
+#[test]
+fn a_diagnostic_position_counts_utf16_units() {
+    let line = "Remote.OnServerEvent:Connect(function(player, amount) \
+                player.leaderstats.Coins.Value += amount end)";
+
+    let plain = super::Document {
+        uri: "file:///tmp/Shop.server.luau".to_owned(),
+        path: std::path::PathBuf::from("/tmp/Shop.server.luau"),
+        text: format!("local s = \"\"; {line}"),
+    };
+    // The emoji is one character, two UTF-16 units and four bytes.
+    let emoji = super::Document {
+        uri: "file:///tmp/Shop.server.luau".to_owned(),
+        path: std::path::PathBuf::from("/tmp/Shop.server.luau"),
+        text: format!("local s = \"\u{1F600}\"; {line}"),
+    };
+
+    let character = |document: &super::Document| {
+        document
+            .diagnostics()
+            .iter()
+            .find(|item| item["code"] == "GB101")
+            .expect("a GB101 finding")["range"]["end"]["character"]
+            .as_u64()
+            .expect("a character")
+    };
+
+    assert_eq!(character(&emoji) - character(&plain), 2);
+}
+
+#[test]
 fn a_content_length_message_round_trips() {
     let message = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" });
     let mut bytes = Vec::new();

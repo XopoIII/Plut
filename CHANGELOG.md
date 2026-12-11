@@ -1,5 +1,25 @@
 # Changelog
 
+## v2.17.0 - 2026-12-11
+
+### Added
+
+- `--ruleset backdoor` is an alias for the `code-execution` family, so the four backdoor
+  rules are one name away from the question a developer asks. The
+  [backdoors guide](https://xopoiii.github.io/Plut/guides/backdoors/) explains what each
+  one catches and what static analysis cannot see.
+- The [VS Code extension](https://github.com/XopoIII/vscode-plut) is documented in the
+  [editor guide](https://xopoiii.github.io/Plut/guides/editor/): install from the release
+  `.vsix`, binary resolution and the settings.
+
+### Fixed
+
+- `plut lsp` no longer advertises pull diagnostics it does not implement. A client that
+  trusted the capability called `textDocument/diagnostic` and received nothing. The
+  initialize result also carries `serverInfo` at the top level, where the protocol puts it.
+- Diagnostic ranges from `plut lsp` are UTF-16 code units, so a line with an emoji or a
+  comment outside ASCII no longer shifts the underline.
+
 ## v2.16.1 - 2026-12-09
 
 ### Fixed

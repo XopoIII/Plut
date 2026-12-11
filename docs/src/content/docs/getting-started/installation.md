@@ -15,7 +15,11 @@ for the platform, unpack it and put `plut` on `PATH`.
 
 ## Rokit
 
+Rokit writes the tool to the project manifest, so run `rokit init` first when the project
+has no `rokit.toml` yet:
+
 ```sh
+rokit init
 rokit add XopoIII/Plut plut
 plut --version
 ```
@@ -35,6 +39,18 @@ Rust stable is enough; the workspace declares its minimum supported version.
 ```sh
 cargo install --git https://github.com/XopoIII/Plut
 ```
+
+## VS Code
+
+The [Plut extension](https://github.com/XopoIII/vscode-plut) runs `plut lsp` and shows the
+same findings in the editor. It is distributed as a `.vsix` attached to its releases:
+
+```sh
+code --install-extension plut.vsix
+```
+
+The extension finds `plut` on `PATH` or downloads a release itself. See the
+[VS Code guide](/Plut/guides/editor/).
 
 ## Requirements
 

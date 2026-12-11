@@ -12,6 +12,7 @@ pub(crate) enum Ruleset {
     All,
     TrustBoundary,
     CodeExecution,
+    Backdoor,
     IsolationRuntime,
     Hygiene,
     ClientIntegrity,
@@ -22,19 +23,22 @@ pub(crate) enum Ruleset {
 }
 
 impl Ruleset {
-    /// The category this ruleset selects. `All` selects every family.
-    const fn category(self) -> Option<Category> {
+    /// The families this ruleset selects. `All` selects every family.
+    const fn categories(self) -> &'static [Category] {
         match self {
-            Self::All => None,
-            Self::TrustBoundary => Some(Category::TrustBoundary),
-            Self::CodeExecution => Some(Category::CodeExecution),
-            Self::IsolationRuntime => Some(Category::IsolationAndRuntime),
-            Self::Hygiene => Some(Category::Hygiene),
-            Self::ClientIntegrity => Some(Category::ClientIntegrity),
-            Self::DataConcurrency => Some(Category::DataAndConcurrency),
-            Self::Luneblox => Some(Category::Luneblox),
-            Self::Lute => Some(Category::Lute),
-            Self::Ecosystem => Some(Category::Ecosystem),
+            Self::All => &[],
+            Self::TrustBoundary => &[Category::TrustBoundary],
+            // A backdoor is code execution the game did not mean to ship: a computed
+            // `require`, `loadstring`, an environment escape. Both names select the same
+            // family; "backdoor" is the question a developer actually searches for.
+            Self::CodeExecution | Self::Backdoor => &[Category::CodeExecution],
+            Self::IsolationRuntime => &[Category::IsolationAndRuntime],
+            Self::Hygiene => &[Category::Hygiene],
+            Self::ClientIntegrity => &[Category::ClientIntegrity],
+            Self::DataConcurrency => &[Category::DataAndConcurrency],
+            Self::Luneblox => &[Category::Luneblox],
+            Self::Lute => &[Category::Lute],
+            Self::Ecosystem => &[Category::Ecosystem],
         }
     }
 }
@@ -107,7 +111,7 @@ pub(crate) fn switches_selected(
 
     let families: BTreeSet<Category> = rulesets
         .iter()
-        .filter_map(|ruleset| ruleset.category())
+        .flat_map(|ruleset| ruleset.categories().iter().copied())
         .collect();
     let every_family = rulesets.contains(&Ruleset::All);
     if !families.is_empty() && !every_family {
@@ -203,6 +207,14 @@ mod tests {
             &[],
             &[Ruleset::Hygiene],
         );
+        assert_eq!(switches.get("GB201").map(String::as_str), Some("on"));
+        assert_eq!(switches.get("GB101").map(String::as_str), Some("off"));
+    }
+
+    #[test]
+    fn the_backdoor_ruleset_selects_code_execution() {
+        let config = Config::default();
+        let switches = switches_selected(&config, true, &[], &[], &[Ruleset::Backdoor]);
         assert_eq!(switches.get("GB201").map(String::as_str), Some("on"));
         assert_eq!(switches.get("GB101").map(String::as_str), Some("off"));
     }

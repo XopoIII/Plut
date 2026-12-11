@@ -42,23 +42,7 @@ pub(crate) fn serve() -> std::process::ExitCode {
             "initialize" => {
                 root = workspace_root(&request);
                 if let Some(id) = id {
-                    respond(
-                        &mut writer,
-                        id,
-                        json!({
-                            "capabilities": {
-                                "textDocumentSync": 1,
-                                "diagnosticProvider": {
-                                    "interFileDependencies": false,
-                                    "workspaceDiagnostics": false
-                                }
-                            },
-                            "serverInfo": {
-                                "name": "plut",
-                                "version": env!("CARGO_PKG_VERSION")
-                            }
-                        }),
-                    );
+                    respond(&mut writer, id, initialize_result());
                 }
             }
             "initialized" | "textDocument/didSave" => {
@@ -158,22 +142,38 @@ impl Document {
 
         findings
             .iter()
-            .map(|finding| diagnostic(&parsed, finding))
+            .map(|finding| diagnostic(&self.text, &parsed, finding))
             .collect()
     }
 }
 
-fn diagnostic(parsed: &ParsedFile, finding: &Finding) -> Value {
+/// The initialize result: the capabilities this server actually implements.
+///
+/// Diagnostics are pushed with `textDocument/publishDiagnostics`, so no
+/// `diagnosticProvider` is advertised. A client that sees a pull provider calls
+/// `textDocument/diagnostic`, which this server does not answer, and the editor shows
+/// nothing.
+fn initialize_result() -> Value {
+    json!({
+        "capabilities": { "textDocumentSync": 1 },
+        "serverInfo": {
+            "name": "plut",
+            "version": env!("CARGO_PKG_VERSION")
+        }
+    })
+}
+
+fn diagnostic(source: &str, parsed: &ParsedFile, finding: &Finding) -> Value {
     let (end_line, end_column) = parsed.line_index.line_col(finding.span.end);
     json!({
         "range": {
             "start": {
                 "line": finding.line.saturating_sub(1),
-                "character": finding.column.saturating_sub(1)
+                "character": utf16_column(source, finding.line, finding.column)
             },
             "end": {
                 "line": end_line.saturating_sub(1),
-                "character": end_column.saturating_sub(1)
+                "character": utf16_column(source, end_line, end_column)
             }
         },
         "severity": severity(finding.severity),
@@ -181,6 +181,22 @@ fn diagnostic(parsed: &ParsedFile, finding: &Finding) -> Value {
         "source": "plut",
         "message": finding.message
     })
+}
+
+/// Convert a one-based byte column into the UTF-16 code units LSP positions use.
+///
+/// Rule spans are byte offsets. On a line with non-ASCII text - an emoji in a string, a
+/// comment in another script - a byte column and a UTF-16 column differ, and the editor
+/// underlines the wrong range.
+fn utf16_column(source: &str, line: usize, column: usize) -> usize {
+    let Some(text) = source.lines().nth(line.saturating_sub(1)) else {
+        return column.saturating_sub(1);
+    };
+    let byte = column.saturating_sub(1);
+    text.char_indices()
+        .take_while(|(index, _)| *index < byte)
+        .map(|(_, character)| character.len_utf16())
+        .sum()
 }
 
 /// Run the full project analysis and return diagnostics grouped by project-relative path.
@@ -217,7 +233,7 @@ fn workspace_diagnostics(root: &Path) -> Vec<(PathBuf, Vec<Value>)> {
             let parsed = ParsedFile::parse(&source).ok()?;
             let diagnostics = findings
                 .into_iter()
-                .map(|finding| diagnostic(&parsed, finding))
+                .map(|finding| diagnostic(&source, &parsed, finding))
                 .collect();
 
             Some((path, diagnostics))

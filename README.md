@@ -18,20 +18,35 @@
 
 **Plut is a static security analyzer for Luau and Roblox projects.** It follows the value a
 client controls from a `RemoteEvent`, `RemoteFunction` or BlinkBlox event until it reaches
-server state the server should never let it write. It reads a Rojo project, a plain tree, a
-`.rbxl` place file or an open Studio session. It is not a linter, a formatter or a runtime
-anti-cheat.
+server state the server should never let it write.
 
-Read the documentation at <https://xopoiii.github.io/Plut/>, the
+```sh
+rokit init                      # once, if the project has no rokit.toml
+rokit add XopoIII/Plut plut     # or cargo install plut-cli, or a release binary
+plut .
+```
+
+On the bundled vulnerable shop, `plut examples/vulnerable-shop` prints:
+
+```text
+warning[GB101] src/ServerScriptService/Shop.server.luau:12:2
+  the client value 'price' reaches the write at .Value
+  help: A client can send any value here. Decide the amount, the price or the result on the server, and use the value only as a request.
+
+2 files, 1 finding (0 errors, 1 warning, 0 info), 0 suppressed, 0 baselined, 114ms
+```
+
+It reads a Rojo project, a plain tree, a `.rbxl` place file or an open Studio session. It
+is not a linter, a formatter or a runtime anti-cheat. It replaces none of your tools:
+`stylua` formats, `selene` lints style, `luau-lsp` checks types, and Plut owns the trust
+boundary. The [comparison page](https://xopoiii.github.io/Plut/guides/comparison/) states
+where each one stops.
+
+Read the [documentation](https://xopoiii.github.io/Plut/), the
 [blog](https://xopoiii.github.io/Plut/blog/) for the failures people search for, or the
 [`llms.txt`](https://xopoiii.github.io/Plut/llms.txt) map for coding agents. LuneBlox and
 Lute projects use the same pipeline with runtime-specific source and sink rules. More
 projects are listed at <https://xopoiii.github.io/>.
-
-It replaces none of your tools. `stylua` formats, `selene` lints style, `luau-lsp` checks
-types. Plut owns the trust boundary. The
-[comparison page](https://xopoiii.github.io/Plut/guides/comparison/) states where each tool
-stops.
 
 ## Why
 
@@ -113,6 +128,9 @@ From source:
 ```sh
 cargo install --git https://github.com/XopoIII/Plut
 ```
+
+The [VS Code extension](https://github.com/XopoIII/vscode-plut) runs `plut lsp` and shows
+the same findings in the editor; its `.vsix` is attached to its releases.
 
 The project model and the rules are also libraries:
 
