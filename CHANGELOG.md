@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.18.0 - 2026-12-12
+
+### Added
+
+- The human output is coloured on a terminal: findings, the summary line, `--list-rules`,
+  `--explain`, `--print-context`, `plut trace`, `plut metrics` and the `plut rules`
+  tools share one Plut-blue visual language. The palette follows the terminal's colour
+  depth, darkens on a light background, and leaves a pipe, a log file or `NO_COLOR`
+  without escape codes; the Windows console is adapted to natively, including consoles
+  without ANSI support.
+- `plut trace --no-generate` skips `rojo sourcemap` and uses only what is on disk, like
+  the other commands that read a project.
+- The README and the quick start show a recorded CLI demo of the bundled vulnerable shop.
+
 ## v2.17.0 - 2026-12-11
 
 ### Added
