@@ -206,13 +206,13 @@ pub(super) fn span_for(source: &str, line: usize, column: usize) -> Span {
 
 fn report(errors: &[String]) {
     for error in errors.iter().take(MAX_REPORTED_ERRORS) {
-        eprintln!("plut: custom rule: {error}");
+        crate::color::report_error(format_args!("custom rule: {error}"));
     }
     if errors.len() > MAX_REPORTED_ERRORS {
-        eprintln!(
-            "plut: custom rule: {} more errors",
+        crate::color::report_error(format_args!(
+            "custom rule: {} more errors",
             errors.len() - MAX_REPORTED_ERRORS
-        );
+        ));
     }
 }
 

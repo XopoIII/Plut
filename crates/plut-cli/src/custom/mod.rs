@@ -39,7 +39,7 @@ pub(crate) fn check(
     match scan(project, config, switches, &rules, targets) {
         Ok(scan) => scan.findings,
         Err(note) => {
-            eprintln!("plut: {note}");
+            crate::color::report_error(note);
             Vec::new()
         }
     }

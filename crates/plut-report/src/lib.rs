@@ -9,10 +9,13 @@ pub mod markdown;
 pub mod precision;
 pub mod prompt;
 pub mod sarif;
+pub mod style;
 
 use std::time::Duration;
 
 use plut_core::{Finding, Severity};
+
+use crate::style::{Role, Theme};
 
 /// The output format selected on the command line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,24 +99,49 @@ impl Tally {
     /// The one line printed after the findings.
     #[must_use]
     pub fn summary_line(&self, elapsed: Duration) -> String {
+        self.summary_line_with(elapsed, Theme::plain())
+    }
+
+    /// The summary line painted for a terminal.
+    ///
+    /// The text is identical to [`Tally::summary_line`]; only the colour changes.
+    #[must_use]
+    pub fn summary_line_with(&self, elapsed: Duration, theme: Theme) -> String {
+        let findings = self.errors + self.warnings + self.info;
         format!(
-            "{} files, {} ({} error{}, {} warning{}, {} info), {} suppressed, {} baselined, {}ms",
-            self.files,
-            plural(
-                self.errors + self.warnings + self.info,
-                "finding",
-                "findings"
+            "{} files, {} ({}), {} suppressed, {} baselined, {}",
+            theme.paint(Role::Strong, true, &self.files.to_string()),
+            theme.paint(
+                if findings == 0 {
+                    Role::Muted
+                } else {
+                    Role::Strong
+                },
+                findings > 0,
+                &plural(findings, "finding", "findings")
             ),
-            self.errors,
-            plural_suffix(self.errors),
-            self.warnings,
-            plural_suffix(self.warnings),
-            self.info,
-            self.suppressed,
-            self.baselined,
-            elapsed.as_millis()
+            [
+                count(self.errors, "error", "errors", Role::Err, theme),
+                count(self.warnings, "warning", "warnings", Role::Warn, theme),
+                count(self.info, "info", "info", Role::Info, theme),
+            ]
+            .join(", "),
+            theme.paint(Role::Faint, false, &self.suppressed.to_string()),
+            theme.paint(Role::Faint, false, &self.baselined.to_string()),
+            theme.paint(Role::Faint, false, &format!("{}ms", elapsed.as_millis()))
         )
     }
+}
+
+/// One severity count, with the number carrying the colour.
+fn count(value: usize, one: &str, many: &str, role: Role, theme: Theme) -> String {
+    let word = if value == 1 { one } else { many };
+    let role = if value == 0 { Role::Muted } else { role };
+    format!(
+        "{} {}",
+        theme.paint(role, value > 0, &value.to_string()),
+        theme.paint(Role::Muted, false, word)
+    )
 }
 
 fn plural(count: usize, one: &str, many: &str) -> String {
@@ -124,15 +152,12 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     }
 }
 
-fn plural_suffix(count: usize) -> &'static str {
-    if count == 1 { "" } else { "s" }
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use super::Tally;
+    use crate::style::Theme;
 
     #[test]
     fn summary_line_is_readable() {
@@ -147,6 +172,24 @@ mod tests {
         assert_eq!(
             tally.summary_line(Duration::from_millis(41)),
             "12 files, 3 findings (1 error, 2 warnings, 0 info), 4 suppressed, 3 baselined, 41ms"
+        );
+    }
+
+    #[test]
+    fn the_styled_summary_keeps_the_plain_text() {
+        let tally = Tally {
+            files: 12,
+            errors: 1,
+            warnings: 2,
+            info: 0,
+            baselined: 3,
+            suppressed: 4,
+        };
+        let elapsed = Duration::from_millis(41);
+
+        assert_eq!(
+            tally.summary_line_with(elapsed, Theme::plain()),
+            tally.summary_line(elapsed)
         );
     }
 }

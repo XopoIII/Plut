@@ -1,6 +1,7 @@
 //! The `plut` command line.
 
 mod analyze;
+mod color;
 mod custom;
 mod drift;
 mod fix;
@@ -22,6 +23,7 @@ mod trace;
 mod validate;
 mod virtual_project;
 
+use color::{outln, report_error, report_note};
 use options::{ConfidenceLevel, ContextsLevel, Level, ModelLevel, OutputFormat, TargetLevel};
 use rules_cli::{rule_infos, rules_info};
 use std::path::{Path, PathBuf};
@@ -31,6 +33,7 @@ use switches::switches_selected;
 
 use clap::{Args, Parser, Subcommand};
 use plut_core::{Config, Finding, ModelSource, Project};
+use plut_report::style::Role;
 use plut_report::{Tally, baseline};
 
 /// Fix mode: show edits, apply them, or allow migrations.
@@ -186,12 +189,15 @@ fn main() -> ExitCode {
     }
 
     if let Some(id) = switches::unknown_selection(&cli.tests, &cli.skips) {
-        eprintln!("plut: unknown rule ID '{id}' (see --list-rules)");
+        report_error(format_args!("unknown rule ID '{id}' (see --list-rules)"));
         return ExitCode::from(3);
     }
 
     if let Some(path) = validate::missing_baseline(cli.baseline.as_deref(), cli.write_baseline) {
-        eprintln!("plut: baseline file '{}' does not exist", path.display());
+        report_error(format_args!(
+            "baseline file '{}' does not exist",
+            path.display()
+        ));
         return ExitCode::from(3);
     }
 
@@ -204,7 +210,7 @@ fn main() -> ExitCode {
             return match studio::run(args) {
                 Ok(code) => code,
                 Err(error) => {
-                    eprintln!("plut: {error}");
+                    report_error(error);
                     ExitCode::from(2)
                 }
             };
@@ -213,7 +219,7 @@ fn main() -> ExitCode {
             return match trace::run(args) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
-                    eprintln!("plut: {error}");
+                    report_error(error);
                     ExitCode::from(2)
                 }
             };
@@ -222,7 +228,7 @@ fn main() -> ExitCode {
             return match place::run(args) {
                 Ok(code) => code,
                 Err(error) => {
-                    eprintln!("plut: {error}");
+                    report_error(error);
                     ExitCode::from(2)
                 }
             };
@@ -231,7 +237,7 @@ fn main() -> ExitCode {
             return match init::run(args) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
-                    eprintln!("plut: {error}");
+                    report_error(error);
                     ExitCode::from(2)
                 }
             };
@@ -243,7 +249,7 @@ fn main() -> ExitCode {
     match run(&cli) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("plut: {error}");
+            report_error(error);
             ExitCode::from(2)
         }
     }
@@ -331,7 +337,7 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
     let project = Project::load(root, &config, cli.sourcemap.as_deref(), !cli.no_generate)?;
 
     for note in &project.notes {
-        eprintln!("plut: {note}");
+        report_note(note);
     }
 
     let targets =
@@ -354,7 +360,8 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
 
     let suppressed = suppress::apply(root, &mut root_findings);
     if cli.output.show_suppressed && !suppressed.is_empty() {
-        print!("{}", plut_report::human::render(&suppressed));
+        let rendered = plut_report::human::render_with(&suppressed, color::theme());
+        color::text(format_args!("{rendered}"));
     }
 
     if cli.fix.fix {
@@ -395,7 +402,12 @@ fn write_baseline(cli: &Cli, findings: &[Finding]) -> Result<(), plut_core::Erro
             path: path.clone(),
             source,
         })?;
-    println!("wrote {} findings to {}", findings.len(), path.display());
+    let theme = color::theme();
+    outln!(
+        "wrote {} findings to {}",
+        theme.paint(Role::Strong, true, &findings.len().to_string()),
+        theme.paint(Role::Muted, false, &path.display().to_string())
+    );
     Ok(())
 }
 
@@ -426,11 +438,12 @@ fn emit(
 ) {
     match format {
         plut_report::Format::Human => {
-            let rendered = plut_report::human::render(findings);
+            let theme = color::theme();
+            let rendered = plut_report::human::render_with(findings, theme);
             if !rendered.is_empty() {
-                print!("{rendered}");
+                color::text(format_args!("{rendered}"));
             }
-            println!("{}", tally.summary_line(elapsed));
+            outln!("{}", tally.summary_line_with(elapsed, theme));
         }
         plut_report::Format::Json => {
             if let Ok(text) = plut_report::json::render(files, findings) {

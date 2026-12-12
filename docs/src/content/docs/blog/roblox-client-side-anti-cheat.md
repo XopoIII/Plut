@@ -38,6 +38,20 @@ warning[GB503] Client.luau:3:5
 [GB503](/Plut/rules/gb503/) is opt-in because the signal is a review prompt, not a verdict.
 The same check used for telemetry, with no `Kick`, is not a detection.
 
+## A heap spike is the same signal with more noise
+
+The next round of detector threads watches the Luau heap instead: sample `gcinfo()`, compare
+the delta with the previous frame, kick when it jumps. The number is real, but it is not
+evidence either. A weak device, a large asset load or an ordinary allocation burst moves it,
+and in the shipped detectors players who never injected anything were flagged just by joining.
+An executor can also wrap `gcinfo` before the check runs, so the detector measures an
+instrument the attacker controls.
+
+Keep the same rule: send the sample to the server if it is worth keeping, compare it with
+server-side state, and never let a client heap counter decide a kick. A heap poll that only
+reports is telemetry; the same poll with a `Kick` is the fragile-detection shape that
+[GB503](/Plut/rules/gb503/) exists to surface.
+
 ## Kick from the client kicks the wrong person
 
 A `Kick` call in client code runs on that client. It can disconnect the honest player who

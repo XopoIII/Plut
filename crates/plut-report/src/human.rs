@@ -5,31 +5,57 @@ use std::fmt::Write;
 
 use plut_core::Finding;
 
+use crate::style::{Role, Theme};
+
 /// Render findings, one block each. Returns an empty string when there is nothing to say.
 #[must_use]
 pub fn render(findings: &[Finding]) -> String {
+    render_with(findings, Theme::plain())
+}
+
+/// Render findings painted for a terminal.
+///
+/// The text is identical to [`render`]; only the colour changes.
+#[must_use]
+pub fn render_with(findings: &[Finding], theme: Theme) -> String {
     let mut out = String::new();
 
     for finding in findings {
         let _ = writeln!(
             out,
-            "{}[{}] {}:{}:{}",
-            finding.severity.as_str(),
-            finding.rule,
-            finding.path.display(),
-            finding.line,
-            finding.column
+            "{}[{}] {}",
+            theme.paint(
+                Role::of_severity(finding.severity),
+                true,
+                finding.severity.as_str()
+            ),
+            theme.paint(Role::Accent, true, &finding.rule),
+            theme.paint(
+                Role::Muted,
+                false,
+                &format!(
+                    "{}:{}:{}",
+                    finding.path.display(),
+                    finding.line,
+                    finding.column
+                )
+            )
         );
         let _ = writeln!(out, "  {}", finding.message);
 
-        if let Some(help) = &finding.help {
-            let _ = writeln!(out, "  help: {help}");
-        }
-        if let Some(exploit) = &finding.exploit {
-            let _ = writeln!(out, "  exploit: {exploit}");
-        }
-        if let Some(remediation) = &finding.remediation {
-            let _ = writeln!(out, "  remediation: {remediation}");
+        for (label, value) in [
+            ("help", &finding.help),
+            ("exploit", &finding.exploit),
+            ("remediation", &finding.remediation),
+        ] {
+            if let Some(value) = value {
+                let _ = writeln!(
+                    out,
+                    "  {} {}",
+                    theme.paint(Role::Accent, false, &format!("{label}:")),
+                    theme.paint(Role::Muted, false, value)
+                );
+            }
         }
 
         out.push('\n');
@@ -42,7 +68,8 @@ pub fn render(findings: &[Finding]) -> String {
 mod tests {
     use plut_core::{Finding, Severity, Span};
 
-    use super::render;
+    use super::{render, render_with};
+    use crate::style::Theme;
 
     #[test]
     fn renders_one_block() {
@@ -68,6 +95,25 @@ mod tests {
     #[test]
     fn renders_nothing_as_an_empty_string() {
         assert_eq!(render(&[]), "");
+    }
+
+    #[test]
+    fn the_styled_block_keeps_the_plain_text() {
+        let finding = Finding {
+            rule: "GB101".to_owned(),
+            severity: Severity::Warning,
+            path: "Shop.server.luau".into(),
+            line: 12,
+            column: 2,
+            message: "the client value reaches the write".to_owned(),
+            help: Some("Decide on the server.".to_owned()),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            render_with(std::slice::from_ref(&finding), Theme::plain()),
+            render(std::slice::from_ref(&finding))
+        );
     }
     #[test]
     fn renders_the_structured_remediation() {

@@ -5,6 +5,9 @@ use std::process::ExitCode;
 
 use clap::{Args as ClapArgs, ValueEnum};
 use plut_core::Config;
+use plut_report::style::Role;
+
+use crate::color::{outln, report_error, theme};
 
 const TOKEN: &str = include_str!("../../assets/templates/rule_token.luau");
 const AST: &str = include_str!("../../assets/templates/rule_ast.luau");
@@ -56,31 +59,33 @@ pub(crate) struct Args {
 
 pub(crate) fn run(args: &Args) -> ExitCode {
     if !valid_id(&args.id) {
-        eprintln!(
-            "plut: '{}' is not a valid rule id; use letters, digits and underscores, starting with a letter",
+        report_error(format_args!(
+            "'{}' is not a valid rule id; use letters, digits and underscores, starting with a letter",
             args.id
-        );
+        ));
         return ExitCode::from(3);
     }
     if is_builtin(&args.id) {
-        eprintln!(
-            "plut: '{}' is a built-in GB number; pick a project id such as C001",
+        report_error(format_args!(
+            "'{}' is a built-in GB number; pick a project id such as C001",
             args.id
-        );
+        ));
         return ExitCode::from(3);
     }
 
     let root = match std::fs::canonicalize(".") {
         Ok(root) => root,
         Err(error) => {
-            eprintln!("plut: could not resolve the current directory: {error}");
+            report_error(format_args!(
+                "could not resolve the current directory: {error}"
+            ));
             return ExitCode::from(2);
         }
     };
     let config = match Config::load(args.config.as_deref(), &root) {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("plut: {error}");
+            report_error(error);
             return ExitCode::from(2);
         }
     };
@@ -93,11 +98,14 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     let rule = directory.join(format!("{slug}.luau"));
 
     if rule.exists() {
-        eprintln!("plut: {} already exists", rule.display());
+        report_error(format_args!("{} already exists", rule.display()));
         return ExitCode::from(2);
     }
     if let Err(error) = std::fs::create_dir_all(&directory) {
-        eprintln!("plut: could not create {}: {error}", directory.display());
+        report_error(format_args!(
+            "could not create {}: {error}",
+            directory.display()
+        ));
         return ExitCode::from(2);
     }
 
@@ -107,18 +115,25 @@ pub(crate) fn run(args: &Args) -> ExitCode {
         .replace("%ID%", &args.id)
         .replace("%NAME%", &slug);
     if let Err(error) = std::fs::write(&rule, source) {
-        eprintln!("plut: could not write {}: {error}", rule.display());
+        report_error(format_args!("could not write {}: {error}", rule.display()));
         return ExitCode::from(2);
     }
-    println!("wrote {}", rule.display());
+    outln!(
+        "wrote {}",
+        theme().paint(Role::Strong, true, &rule.display().to_string())
+    );
 
     if args.fixture {
         let fixture = directory.join(format!("{slug}.test"));
         if let Err(error) = write_fixture(&fixture, &slug) {
-            eprintln!("plut: {error}");
+            report_error(error);
             return ExitCode::from(2);
         }
-        println!("fixture: {}", fixture.display());
+        outln!(
+            "{} {}",
+            theme().paint(Role::Muted, false, "fixture:"),
+            theme().paint(Role::Muted, false, &fixture.display().to_string())
+        );
     }
 
     ExitCode::SUCCESS

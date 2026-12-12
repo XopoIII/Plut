@@ -13,6 +13,7 @@ readme = "README.md"
 
 [dependencies]
 plut-core.workspace = true
+plut-report.workspace = true
 plut-rules.workspace = true
 plut-syntax.workspace = true
 serde.workspace = true

@@ -6,6 +6,9 @@ use std::process::ExitCode;
 
 use clap::ValueEnum;
 use plut_report::precision::{Review, Score, scores};
+use plut_report::style::{Role, Theme};
+
+use crate::color::{report_error, text as write_text, theme};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Args {
@@ -36,14 +39,17 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     let text = match std::fs::read_to_string(&args.labels) {
         Ok(text) => text,
         Err(error) => {
-            eprintln!("plut: could not read '{}': {error}", args.labels.display());
+            report_error(format_args!(
+                "could not read '{}': {error}",
+                args.labels.display()
+            ));
             return ExitCode::from(2);
         }
     };
     let reviews = match parse(&text) {
         Ok(reviews) => reviews,
         Err(error) => {
-            eprintln!("plut: {}: {error}", args.labels.display());
+            report_error(format_args!("{}: {error}", args.labels.display()));
             return ExitCode::from(3);
         }
     };
@@ -51,7 +57,7 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     let mut table = scores(reviews);
     table.retain(|score| score.checked >= args.min_checked);
 
-    print!("{}", render(args.format, &table));
+    write_text(format_args!("{}", render(args.format, &table, theme())));
     ExitCode::SUCCESS
 }
 
@@ -98,7 +104,7 @@ fn parse(text: &str) -> Result<Vec<Review>, String> {
     Ok(reviews)
 }
 
-fn render(format: Format, table: &[Score]) -> String {
+fn render(format: Format, table: &[Score], theme: Theme) -> String {
     match format {
         Format::Json => {
             let rows: Vec<serde_json::Value> = table
@@ -132,20 +138,38 @@ fn render(format: Format, table: &[Score]) -> String {
             out
         }
         Format::Human => {
-            let mut out = String::from("RULE     CHECKED  CONFIRMED  PRECISION  95% CI\n");
+            let mut out = theme.paint(
+                Role::Strong,
+                true,
+                "RULE     CHECKED  CONFIRMED  PRECISION  95% CI\n",
+            );
             for score in table {
                 let _ = writeln!(
                     out,
-                    "{:<8} {:>7}  {:>9}  {:>9}  {}",
-                    score.rule,
-                    score.checked,
-                    score.confirmed,
-                    percent(score.precision()),
-                    interval(score)
+                    "{} {}  {}  {}  {}",
+                    theme.paint(Role::Accent, true, &format!("{:<8}", score.rule)),
+                    theme.paint(Role::Muted, false, &format!("{:>7}", score.checked)),
+                    theme.paint(Role::Muted, false, &format!("{:>9}", score.confirmed)),
+                    theme.paint(
+                        precision_role(score.precision()),
+                        true,
+                        &format!("{:>9}", percent(score.precision()))
+                    ),
+                    theme.paint(Role::Muted, false, &interval(score))
                 );
             }
             out
         }
+    }
+}
+
+/// The colour a precision is drawn in: confident, thin, or poor.
+fn precision_role(value: Option<f64>) -> Role {
+    match value {
+        Some(value) if value >= 0.8 => Role::Accent,
+        Some(value) if value >= 0.5 => Role::Warn,
+        Some(_) => Role::Err,
+        None => Role::Muted,
     }
 }
 

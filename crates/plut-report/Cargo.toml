@@ -12,6 +12,7 @@ categories.workspace = true
 readme = "README.md"
 
 [dependencies]
+anstyle.workspace = true
 plut-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use clap::Args as ClapArgs;
 use plut_core::{Config, FileKind, Project, RunContext};
+use plut_report::style::Role;
 use plut_syntax::ParsedFile;
 use plut_syntax::full_moon::ast::{Call, Expression, FunctionArgs, FunctionCall, Suffix};
 use plut_syntax::full_moon::tokenizer::Position;
@@ -16,6 +17,8 @@ use plut_syntax::full_moon::visitors::{Visit, Visitor};
 use plut_taint::{
     Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths, handlers, transfer,
 };
+
+use crate::color::{outln, theme};
 
 /// Arguments for `plut trace`.
 #[derive(Debug, ClapArgs)]
@@ -31,6 +34,10 @@ pub(crate) struct Args {
     /// Use this configuration file instead of `plut.toml`.
     #[arg(long, value_name = "FILE")]
     pub config: Option<PathBuf>,
+
+    /// Never run `rojo sourcemap`; use only what is on disk.
+    #[arg(long)]
+    pub no_generate: bool,
 }
 
 /// Print the taint engine's view of every handler in the project.
@@ -44,7 +51,7 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
     for path in paths {
         let root = fs::canonicalize(&path).map_err(|_| plut_core::Error::NotFound(path.clone()))?;
         let config = Config::load(args.config.as_deref(), &root)?;
-        let project = Project::load(&root, &config, None, true)?;
+        let project = Project::load(&root, &config, None, !args.no_generate)?;
         let targets = crate::rules_cli::resolve_targets(
             &config,
             matches!(project.model, plut_core::ModelSource::Plain),
@@ -114,16 +121,20 @@ fn print_coverage(coverage: &plut_rules::Coverage) {
     } else {
         100.0 * coverage.reaching_sink as f64 / coverage.handlers as f64
     };
-    println!(
-        "trust boundary: {} handlers, {} with a client argument, {} with a tainted argument, {} reaching a modeled sink",
-        coverage.handlers,
-        coverage.client_argument,
-        coverage.tainted_argument,
-        coverage.reaching_sink
+    let theme = theme();
+    outln!(
+        "{} {} handlers, {} with a client argument, {} with a tainted argument, {} reaching a modeled sink",
+        theme.paint(Role::Accent, true, "trust boundary:"),
+        theme.paint(Role::Strong, true, &coverage.handlers.to_string()),
+        theme.paint(Role::Strong, true, &coverage.client_argument.to_string()),
+        theme.paint(Role::Strong, true, &coverage.tainted_argument.to_string()),
+        theme.paint(Role::Strong, true, &coverage.reaching_sink.to_string())
     );
-    println!(
-        "coverage: {}/{} ({percentage:.1}%)",
-        coverage.reaching_sink, coverage.handlers
+    outln!(
+        "{} {}/{} ({percentage:.1}%)",
+        theme.paint(Role::Accent, true, "coverage:"),
+        theme.paint(Role::Strong, true, &coverage.reaching_sink.to_string()),
+        theme.paint(Role::Muted, false, &coverage.handlers.to_string())
     );
 }
 
@@ -134,14 +145,18 @@ fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile, extra_sinks
         return;
     }
 
-    println!(
+    let theme = theme();
+    outln!(
         "{} [{}]",
-        file.relative.display(),
-        file.run_context.as_str()
+        theme.paint(Role::Strong, true, &file.relative.display().to_string()),
+        theme.paint(Role::Accent, false, file.run_context.as_str())
     );
 
     for target in targets {
-        println!("  handler target {target} (resolved by the project scan, not by trace)");
+        outln!(
+            "  {} {target} (resolved by the project scan, not by trace)",
+            theme.paint(Role::Accent, false, "handler target")
+        );
     }
 
     for handler in found {
@@ -158,8 +173,11 @@ fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile, extra_sinks
             .collect();
         let (line, column) = line_col(parsed, handler.body.block());
 
-        println!(
-            "  handler at {line}:{column} params: {}",
+        outln!(
+            "  {} at {}:{} params: {}",
+            theme.paint(Role::Accent, false, "handler"),
+            theme.paint(Role::Muted, false, &line.to_string()),
+            theme.paint(Role::Muted, false, &column.to_string()),
             if params.is_empty() {
                 "-".to_owned()
             } else {
@@ -204,10 +222,19 @@ fn calls_in_node(node: &Node<'_>) -> Vec<FunctionCall> {
 }
 
 fn print_semantics(semantics: &plut_rules::SemanticsSummary) {
-    println!("semantics {}", semantics.runtime);
+    let theme = theme();
+    outln!(
+        "{} {}",
+        theme.paint(Role::Accent, true, "semantics"),
+        theme.paint(Role::Strong, true, semantics.runtime)
+    );
     let line = |label: &str, values: &[String]| {
         if !values.is_empty() {
-            println!("  {label}: {}", values.join(", "));
+            outln!(
+                "  {}: {}",
+                theme.paint(Role::Muted, false, label),
+                values.join(", ")
+            );
         }
     };
     line("sources", &semantics.source_vars);
@@ -233,19 +260,26 @@ fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State, extra_sin
         parts.join(".")
     };
 
+    let theme = theme();
     let (line, column) = line_col(parsed, call);
     let sink = if plut_rules::is_modeled_sink_with(call, extra_sinks) {
-        " [sink]"
+        theme.paint(Role::Err, true, " [sink]")
     } else {
-        ""
+        String::new()
     };
     let yielding = if is_yield(method.as_deref(), &path) {
-        " [yield]"
+        theme.paint(Role::Warn, false, " [yield]")
     } else {
-        ""
+        String::new()
     };
 
-    println!("    call {label} at {line}:{column}{sink}{yielding}");
+    outln!(
+        "    {} {} at {}:{}{sink}{yielding}",
+        theme.paint(Role::Accent, false, "call"),
+        theme.paint(Role::Strong, true, &label),
+        theme.paint(Role::Muted, false, &line.to_string()),
+        theme.paint(Role::Muted, false, &column.to_string())
+    );
 
     for (index, argument) in arguments(call).iter().enumerate() {
         let taint = transfer::expression(argument, state);
@@ -262,8 +296,9 @@ fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State, extra_sin
         );
 
         if taint.is_tainted() || sanitized != "none" {
-            println!(
-                "      arg {index}: {} taint={:?} tags={:?} sanitizers={sanitized}",
+            outln!(
+                "      {} {index}: {} taint={:?} tags={:?} sanitizers={sanitized}",
+                theme.paint(Role::Muted, false, "arg"),
                 argument.to_string().trim(),
                 taint.level,
                 taint.tags

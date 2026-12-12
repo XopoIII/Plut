@@ -12,7 +12,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use plut_core::{Error, Finding, FixSafety, TextEdit, source_hash};
+use plut_report::style::Role;
 use plut_syntax::ParsedFile;
+
+use crate::color::{outln, theme};
 
 /// How the caller wants fixes handled.
 #[derive(Debug, Clone, Copy)]
@@ -36,12 +39,15 @@ impl Report {
     /// Print the per-edit lines and the summary.
     pub(crate) fn print(&self) {
         for message in &self.messages {
-            println!("{message}");
+            outln!("{message}");
         }
+        let theme = theme();
         let verb = if self.write { "applied" } else { "would apply" };
-        println!(
-            "plut: {verb} {} edit(s), skipped {}",
-            self.applied, self.skipped
+        outln!(
+            "{} {verb} {} edit(s), skipped {}",
+            theme.paint(Role::Accent, true, "plut:"),
+            theme.paint(Role::Strong, true, &self.applied.to_string()),
+            theme.paint(Role::Muted, false, &self.skipped.to_string())
         );
     }
 }

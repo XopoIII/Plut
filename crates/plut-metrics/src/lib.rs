@@ -10,8 +10,8 @@ mod halstead;
 mod hotspot;
 mod mi;
 mod raw;
+mod render;
 
-use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use plut_core::{Finding, SourceFile};
@@ -272,80 +272,6 @@ impl Report {
                     .map(move |function| (file.path.as_path(), function))
             })
             .collect()
-    }
-
-    /// Render the human report. `top` limits the functions shown per file.
-    #[must_use]
-    pub fn render_human(&self, top: Option<usize>) -> String {
-        let mut out = String::new();
-
-        for file in &self.files {
-            let _ = writeln!(out, "{}", file.path.display());
-            let _ = writeln!(
-                out,
-                "  raw   LOC {}   SLOC {}   comment {}   blank {}   LLOC {}",
-                file.loc, file.sloc, file.comments, file.blank, file.lloc
-            );
-            let _ = writeln!(out, "  mi    {:.1} ({})", file.mi, file.mi_rank.as_str());
-
-            let mut functions: Vec<&FunctionMetrics> = file.functions.iter().collect();
-            functions.sort_by(|left, right| {
-                right
-                    .complexity
-                    .cmp(&left.complexity)
-                    .then(left.line.cmp(&right.line))
-            });
-            if let Some(top) = top {
-                functions.truncate(top);
-            }
-
-            for function in functions {
-                let _ = writeln!(
-                    out,
-                    "  CC    {} ({:>2})  line {:<5} {}",
-                    function.rank.as_str(),
-                    function.complexity,
-                    function.line,
-                    function.name
-                );
-            }
-        }
-
-        if !self.hotspots.is_empty() {
-            let _ = writeln!(out, "hotspots");
-            for hotspot in &self.hotspots {
-                let _ = writeln!(
-                    out,
-                    "  {:>4}  {}e {}w {}i  max CC {}  {}",
-                    hotspot.score,
-                    hotspot.errors,
-                    hotspot.warnings,
-                    hotspot.info,
-                    hotspot.max_complexity,
-                    hotspot.path.display()
-                );
-            }
-        }
-
-        if !self.skipped.is_empty() {
-            for file in &self.skipped {
-                let _ = writeln!(out, "skipped {}: {}", file.path.display(), file.reason);
-            }
-        }
-
-        let summary = self.summary();
-        let worst = summary.worst_rank.map_or("-", |rank| rank.as_str());
-        let _ = writeln!(
-            out,
-            "{} files, {} functions, max {} ({}), average {}",
-            summary.files,
-            summary.functions,
-            summary.max_complexity,
-            worst,
-            summary.average_complexity
-        );
-
-        out
     }
 
     /// The versioned JSON document.

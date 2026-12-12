@@ -1,17 +1,27 @@
 //! Project status lines for `--verbose` and `--print-context`.
 
-use plut_core::{Project, Target};
+use plut_core::{Project, RunContext, Target};
+use plut_report::style::Role;
+
+use crate::color::{outln, theme};
 
 /// Print the model, contexts, generated count, rule count and targets.
 pub(crate) fn print_model(project: &Project, targets: &[Target]) {
+    let theme = theme();
+    let label = |name: &str| theme.paint(Role::Muted, false, name);
+    outln!("{} {}", label("model:"), project.model.describe());
     let counts = project.context_counts();
-    println!("model: {}", project.model.describe());
-    println!(
-        "contexts: server {}, client {}, shared {}, unknown {}",
-        counts[0], counts[1], counts[2], counts[3]
+    outln!(
+        "{} server {}, client {}, shared {}, unknown {}",
+        label("contexts:"),
+        counts[0],
+        counts[1],
+        counts[2],
+        counts[3]
     );
-    println!(
-        "targets: {}",
+    outln!(
+        "{} {}",
+        label("targets:"),
         targets
             .iter()
             .map(|target| target.as_str())
@@ -19,10 +29,15 @@ pub(crate) fn print_model(project: &Project, targets: &[Target]) {
             .join(", ")
     );
     if project.generated > 0 {
-        println!("generated: {} files not analyzed", project.generated);
+        outln!(
+            "{} {} files not analyzed",
+            label("generated:"),
+            theme.paint(Role::Warn, false, &project.generated.to_string())
+        );
     }
-    println!(
-        "rules: {} (engine {}), taint {}",
+    outln!(
+        "{} {} (engine {}), taint {}",
+        label("rules:"),
         plut_rules::registry().len(),
         env!("CARGO_PKG_VERSION"),
         plut_taint::VERSION
@@ -31,6 +46,7 @@ pub(crate) fn print_model(project: &Project, targets: &[Target]) {
 
 /// Print each file's run context.
 pub(crate) fn print_context(project: &Project) {
+    let theme = theme();
     let width = project
         .files
         .iter()
@@ -45,10 +61,22 @@ pub(crate) fn print_context(project: &Project) {
         } else {
             file.instance_path.as_str()
         };
-        println!(
-            "{:<7} {relative:<width$}  {instance}",
-            file.run_context.as_str(),
-            width = width
+        let context = format!("{:<7}", file.run_context.as_str());
+        outln!(
+            "{} {}  {}",
+            theme.paint(context_role(file.run_context), false, &context),
+            theme.paint(Role::Text, false, &format!("{relative:<width$}")),
+            theme.paint(Role::Muted, false, instance)
         );
+    }
+}
+
+/// The colour a run context is drawn in.
+fn context_role(context: RunContext) -> Role {
+    match context {
+        RunContext::Server => Role::Accent,
+        RunContext::Client => Role::Info,
+        RunContext::Shared => Role::Warn,
+        RunContext::Unknown => Role::Faint,
     }
 }

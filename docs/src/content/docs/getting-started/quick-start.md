@@ -7,6 +7,8 @@ Run `plut` in a project root. It resolves the run context, scans the Luau and pr
 findings with a file count. The smallest complete example is `plut examples/vulnerable-shop`:
 it reports one GB101 finding and stays quiet on the safe handler next to it.
 
+![Plut on the bundled vulnerable shop: a GB101 finding, the handler trace and the metrics report](/images/cli-demo.gif)
+
 ## Scan
 
 ```sh

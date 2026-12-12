@@ -2,7 +2,9 @@
 
 use std::process::ExitCode;
 
+use crate::color::{outln, report_error, theme};
 use crate::{Cli, OutputFormat, TargetLevel};
+use plut_report::style::{Role, Theme};
 
 /// Resolve `[project] targets` and the `--target` overrides.
 pub(crate) fn resolve_targets(
@@ -82,35 +84,7 @@ pub(crate) fn catalog_json() -> Result<String, serde_json::Error> {
 /// Print the rule catalog or one rule and exit.
 pub(crate) fn rules_info(cli: &Cli) -> ExitCode {
     if let Some(id) = &cli.explain {
-        let Some(meta) = plut_rules::all_meta()
-            .into_iter()
-            .find(|meta| meta.id.eq_ignore_ascii_case(id))
-        else {
-            eprintln!("plut: unknown rule '{id}'");
-            return ExitCode::from(2);
-        };
-
-        println!("{}  {}", meta.id, meta.name);
-        println!("severity: {}", meta.severity.as_str());
-        println!("confidence: {}", meta.confidence.as_str());
-        println!(
-            "category: {}",
-            meta.category().map_or("-", |category| category.slug())
-        );
-        println!("targets: {}", meta.targets.label());
-        println!(
-            "default: {}",
-            if meta.default_enabled { "on" } else { "off" }
-        );
-        if let Some(cwe) = meta.cwe {
-            println!("cwe: {cwe}");
-        }
-        println!("{}", meta.summary);
-        println!(
-            "docs: https://xopoiii.github.io/Plut/rules/{}/",
-            meta.id.to_ascii_lowercase()
-        );
-        return ExitCode::SUCCESS;
+        return explain(id);
     }
 
     if cli.format == OutputFormat::Json {
@@ -120,31 +94,133 @@ pub(crate) fn rules_info(cli: &Cli) -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(error) => {
-                eprintln!("plut: could not serialize the rule catalog: {error}");
+                report_error(format_args!(
+                    "could not serialize the rule catalog: {error}"
+                ));
                 ExitCode::from(2)
             }
         };
     }
 
-    println!(
-        "{:<8} {:<10} {:<8} {:<8} {:<7} {:<5} {:<22} NAME",
-        "ID", "SEVERITY", "CONF", "DEFAULT", "TARGETS", "CWE", "CATEGORY"
+    print_table();
+    ExitCode::SUCCESS
+}
+
+/// Print one rule and exit.
+fn explain(id: &str) -> ExitCode {
+    let Some(meta) = plut_rules::all_meta()
+        .into_iter()
+        .find(|meta| meta.id.eq_ignore_ascii_case(id))
+    else {
+        report_error(format_args!("unknown rule '{id}'"));
+        return ExitCode::from(2);
+    };
+
+    let theme = theme();
+    outln!(
+        "{}  {}",
+        theme.paint(Role::Accent, true, meta.id),
+        theme.paint(Role::Strong, true, meta.name)
+    );
+    let field = |label: &str, value: &str| {
+        outln!(
+            "{} {value}",
+            theme.paint(Role::Muted, false, &format!("{label}:"))
+        );
+    };
+    field(
+        "severity",
+        &theme.paint(
+            Role::of_severity(meta.severity),
+            false,
+            meta.severity.as_str(),
+        ),
+    );
+    field("confidence", meta.confidence.as_str());
+    field(
+        "category",
+        meta.category().map_or("-", |category| category.slug()),
+    );
+    field("targets", meta.targets.label());
+    field(
+        "default",
+        &if meta.default_enabled {
+            theme.paint(Role::Accent, false, "on")
+        } else {
+            theme.paint(Role::Muted, false, "off")
+        },
+    );
+    if let Some(cwe) = meta.cwe {
+        field("cwe", &cwe.to_string());
+    }
+    outln!("{}", meta.summary);
+    field(
+        "docs",
+        &format!(
+            "https://xopoiii.github.io/Plut/rules/{}/",
+            meta.id.to_ascii_lowercase()
+        ),
+    );
+    ExitCode::SUCCESS
+}
+
+/// Print the catalog table.
+fn print_table() {
+    let theme = theme();
+    outln!(
+        "{} {} {} {} {} {} {} NAME",
+        cell(theme, "ID", 8, Role::Strong, true),
+        cell(theme, "SEVERITY", 10, Role::Strong, true),
+        cell(theme, "CONF", 8, Role::Strong, true),
+        cell(theme, "DEFAULT", 8, Role::Strong, true),
+        cell(theme, "TARGETS", 7, Role::Strong, true),
+        cell(theme, "CWE", 5, Role::Strong, true),
+        cell(theme, "CATEGORY", 22, Role::Strong, true),
     );
     for meta in plut_rules::all_meta() {
-        println!(
-            "{:<8} {:<10} {:<8} {:<8} {:<7} {:<5} {:<22} {}",
-            meta.id,
-            meta.severity.as_str(),
-            meta.confidence.as_str(),
-            if meta.default_enabled { "on" } else { "off" },
-            meta.targets.label(),
-            meta.cwe
-                .map_or_else(|| "-".to_owned(), |cwe| cwe.to_string()),
-            meta.category().map_or("-", |category| category.slug()),
+        outln!(
+            "{} {} {} {} {} {} {} {}",
+            cell(theme, meta.id, 8, Role::Accent, true),
+            cell(
+                theme,
+                meta.severity.as_str(),
+                10,
+                Role::of_severity(meta.severity),
+                false
+            ),
+            cell(theme, meta.confidence.as_str(), 8, Role::Muted, false),
+            cell(
+                theme,
+                if meta.default_enabled { "on" } else { "off" },
+                8,
+                Role::Muted,
+                false
+            ),
+            cell(theme, meta.targets.label(), 7, Role::Muted, false),
+            cell(
+                theme,
+                &meta
+                    .cwe
+                    .map_or_else(|| "-".to_owned(), |cwe| cwe.to_string()),
+                5,
+                Role::Muted,
+                false
+            ),
+            cell(
+                theme,
+                meta.category().map_or("-", |category| category.slug()),
+                22,
+                Role::Muted,
+                false
+            ),
             meta.name
         );
     }
-    ExitCode::SUCCESS
+}
+
+/// One padded table cell, painted after padding so the columns stay aligned.
+fn cell(theme: Theme, text: &str, width: usize, role: Role, bold: bool) -> String {
+    theme.paint(role, bold, &format!("{text:<width$}"))
 }
 
 #[cfg(test)]

@@ -6,7 +6,10 @@ use std::process::ExitCode;
 use clap::ValueEnum;
 use plut_core::{Config, Error, FileKind, Project};
 use plut_metrics::Report;
+use plut_report::style::Role;
 use plut_syntax::ParsedFile;
+
+use crate::color::{outln, report_error, report_note, text, theme};
 
 /// Arguments for the `metrics` subcommand.
 #[derive(Debug, clap::Args)]
@@ -97,7 +100,7 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     match inner(args) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("plut: {error}");
+            report_error(error);
             ExitCode::from(2)
         }
     }
@@ -112,14 +115,19 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
         let project = Project::load(root, &config, args.sourcemap.as_deref(), !args.no_generate)?;
 
         for note in &project.notes {
-            eprintln!("plut: {note}");
+            report_note(note);
         }
         if args.verbose {
             let counts = project.context_counts();
-            println!("model: {}", project.model.describe());
-            println!(
-                "contexts: server {}, client {}, shared {}, unknown {}",
-                counts[0], counts[1], counts[2], counts[3]
+            let label = |name: &str| theme().paint(Role::Muted, false, name);
+            outln!("{} {}", label("model:"), project.model.describe());
+            outln!(
+                "{} server {}, client {}, shared {}, unknown {}",
+                label("contexts:"),
+                counts[0],
+                counts[1],
+                counts[2],
+                counts[3]
             );
         }
 
@@ -145,7 +153,10 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
     }
 
     match args.format {
-        Format::Human => print!("{}", report.render_human(args.top)),
+        Format::Human => {
+            let rendered = report.render_human_with(args.top, theme());
+            text(format_args!("{rendered}"));
+        }
         Format::Json => {
             if let Ok(text) = report.to_json() {
                 println!("{text}");
@@ -158,7 +169,11 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
     if let Some(max) = args.max_cc {
         let over = report.above(max);
         if !over.is_empty() {
-            eprintln!("plut: {} function(s) exceed --max-cc {}", over.len(), max);
+            report_error(format_args!(
+                "{} function(s) exceed --max-cc {}",
+                over.len(),
+                max
+            ));
             failed = true;
         }
     }
@@ -166,11 +181,11 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
     if let Some(floor) = args.min_mi {
         let below = report.below(floor.into());
         if !below.is_empty() {
-            eprintln!(
-                "plut: {} file(s) are below --min-mi {}",
+            report_error(format_args!(
+                "{} file(s) are below --min-mi {}",
                 below.len(),
                 floor.as_str()
-            );
+            ));
             failed = true;
         }
     }

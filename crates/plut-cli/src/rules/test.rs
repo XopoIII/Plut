@@ -12,7 +12,9 @@ use clap::Args as ClapArgs;
 use plut_core::{Config, FileKind, Finding, ModelSource, Project, RunContext, SourceFile, Target};
 use serde_json::Value;
 
+use crate::color::{errln, outln, report_error, theme};
 use crate::custom;
+use plut_report::style::Role;
 
 use super::paths;
 
@@ -39,21 +41,26 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     let root = match std::fs::canonicalize(".") {
         Ok(root) => root,
         Err(error) => {
-            eprintln!("plut: could not resolve the current directory: {error}");
+            report_error(format_args!(
+                "could not resolve the current directory: {error}"
+            ));
             return ExitCode::from(2);
         }
     };
     let config = match Config::load(args.config.as_deref(), &root) {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("plut: {error}");
+            report_error(error);
             return ExitCode::from(2);
         }
     };
 
     let rules = paths::resolve(&root, &config, &args.paths);
     if rules.is_empty() {
-        println!("no custom rules found");
+        outln!(
+            "{}",
+            theme().paint(Role::Muted, false, "no custom rules found")
+        );
         return ExitCode::SUCCESS;
     }
 
@@ -62,7 +69,10 @@ pub(crate) fn run(args: &Args) -> ExitCode {
         .filter_map(|rule| Fixture::load(rule))
         .collect();
     if fixtures.is_empty() {
-        println!("no rule fixtures found");
+        outln!(
+            "{}",
+            theme().paint(Role::Muted, false, "no rule fixtures found")
+        );
         return ExitCode::SUCCESS;
     }
 
@@ -72,11 +82,11 @@ pub(crate) fn run(args: &Args) -> ExitCode {
             Ok(true) => {}
             Ok(false) => failures += 1,
             Err(Failure::Runtime(note)) => {
-                eprintln!("plut: {note}");
+                report_error(note);
                 return ExitCode::from(2);
             }
             Err(Failure::Rule(note)) => {
-                eprintln!("plut: {}: {note}", fixture.rule.display());
+                report_error(format_args!("{}: {note}", fixture.rule.display()));
                 failures += 1;
             }
         }
@@ -188,16 +198,29 @@ fn run_fixture(
     let actual = keys(&scan.findings);
     if update {
         write_expected(&fixture.directory, &actual).map_err(Failure::Rule)?;
-        println!(
-            "updated {}",
-            fixture.directory.join("expected.json").display()
+        outln!(
+            "{} {}",
+            theme().paint(Role::Muted, false, "updated"),
+            theme().paint(
+                Role::Strong,
+                true,
+                &fixture
+                    .directory
+                    .join("expected.json")
+                    .display()
+                    .to_string()
+            )
         );
         return Ok(true);
     }
 
     let expected = read_expected(&fixture.directory)?;
     if actual == expected {
-        println!("ok {}", fixture.rule.display());
+        outln!(
+            "{} {}",
+            theme().paint(Role::Accent, true, "ok"),
+            theme().paint(Role::Strong, false, &fixture.rule.display().to_string())
+        );
         Ok(true)
     } else {
         report_mismatch(fixture, &actual, &expected);
@@ -310,22 +333,31 @@ fn value(key: &Key) -> Value {
 }
 
 fn report_mismatch(fixture: &Fixture, actual: &[Key], expected: &[Key]) {
-    eprintln!(
-        "plut: {}: expected {} finding(s), got {}",
+    let theme = theme();
+    report_error(format_args!(
+        "{}: expected {} finding(s), got {}",
         fixture.rule.display(),
         expected.len(),
         actual.len()
-    );
+    ));
     for key in actual.iter().filter(|key| !expected.contains(key)) {
-        eprintln!(
-            "  unexpected: {}:{}:{} {}",
-            key.file, key.line, key.column, key.message
+        errln!(
+            "  {} {}:{}:{} {}",
+            theme.paint(Role::Err, true, "unexpected:"),
+            key.file,
+            key.line,
+            key.column,
+            key.message
         );
     }
     for key in expected.iter().filter(|key| !actual.contains(key)) {
-        eprintln!(
-            "  missing:    {}:{}:{} {}",
-            key.file, key.line, key.column, key.message
+        errln!(
+            "  {}    {}:{}:{} {}",
+            theme.paint(Role::Warn, true, "missing:"),
+            key.file,
+            key.line,
+            key.column,
+            key.message
         );
     }
 }

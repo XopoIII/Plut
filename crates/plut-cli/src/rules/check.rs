@@ -7,7 +7,9 @@ use clap::{Args as ClapArgs, ValueEnum};
 use plut_core::Config;
 use serde_json::Value;
 
+use crate::color::{outln, report_error, theme};
 use crate::custom;
+use plut_report::style::Role;
 
 use super::paths;
 
@@ -36,14 +38,16 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     let root = match std::fs::canonicalize(".") {
         Ok(root) => root,
         Err(error) => {
-            eprintln!("plut: could not resolve the current directory: {error}");
+            report_error(format_args!(
+                "could not resolve the current directory: {error}"
+            ));
             return ExitCode::from(2);
         }
     };
     let config = match Config::load(args.config.as_deref(), &root) {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("plut: {error}");
+            report_error(error);
             return ExitCode::from(2);
         }
     };
@@ -51,14 +55,17 @@ pub(crate) fn run(args: &Args) -> ExitCode {
     let rules = paths::resolve(&root, &config, &args.paths);
 
     if rules.is_empty() {
-        println!("no custom rules found");
+        outln!(
+            "{}",
+            theme().paint(Role::Muted, false, "no custom rules found")
+        );
         return ExitCode::SUCCESS;
     }
 
     let document = match custom::validate(&root, &config, &rules, &[plut_core::Target::Roblox]) {
         Ok(document) => document,
         Err(note) => {
-            eprintln!("plut: {note}");
+            report_error(note);
             return ExitCode::from(2);
         }
     };
@@ -85,7 +92,7 @@ fn failed(document: &Value) -> bool {
 fn print_json(document: &Value) {
     match serde_json::to_string_pretty(document) {
         Ok(text) => println!("{text}"),
-        Err(error) => eprintln!("plut: could not serialize the report: {error}"),
+        Err(error) => report_error(format_args!("could not serialize the report: {error}")),
     }
 }
 
@@ -96,21 +103,34 @@ fn print_human(document: &Value) {
         .into_iter()
         .flatten()
     {
+        let theme = theme();
         let id = string(rule, "id").unwrap_or("?");
         let name = string(rule, "name").unwrap_or("-");
         let severity = string(rule, "severity").unwrap_or("warning");
         let path = string(rule, "path").unwrap_or("-");
-        println!("{id}  {name}  [{severity}]  {path}");
+        outln!(
+            "{}  {}  [{}]  {}",
+            theme.paint(Role::Accent, true, id),
+            theme.paint(Role::Strong, true, name),
+            theme.paint(crate::color::severity_role(severity), false, severity),
+            theme.paint(Role::Muted, false, path)
+        );
 
         let requires = list(rule, "requires");
         if !requires.is_empty() {
-            println!("  requires: {}", requires.join(", "));
+            outln!(
+                "  {} {}",
+                theme.paint(Role::Muted, false, "requires:"),
+                requires.join(", ")
+            );
         }
     }
 
     if let Some(capabilities) = document.get("capabilities") {
-        println!(
-            "capabilities: ast={} taint={} astVersion={}",
+        let theme = theme();
+        outln!(
+            "{} ast={} taint={} astVersion={}",
+            theme.paint(Role::Muted, false, "capabilities:"),
             capabilities
                 .get("ast")
                 .and_then(Value::as_bool)
@@ -134,7 +154,7 @@ fn print_human(document: &Value) {
     {
         let path = string(error, "path").unwrap_or("-");
         let message = string(error, "message").unwrap_or("unknown error");
-        eprintln!("plut: custom rule: {path}: {message}");
+        report_error(format_args!("custom rule: {path}: {message}"));
     }
 
     for skipped in document
@@ -143,9 +163,14 @@ fn print_human(document: &Value) {
         .into_iter()
         .flatten()
     {
+        let theme = theme();
         let rule = string(skipped, "rule").unwrap_or("?");
         let reason = string(skipped, "reason").unwrap_or("unknown");
-        println!("{rule}: skipped ({reason})");
+        outln!(
+            "{} {}",
+            theme.paint(Role::Accent, true, rule),
+            theme.paint(Role::Warn, false, &format!("skipped ({reason})"))
+        );
     }
 }
 

@@ -20,6 +20,7 @@ use plut_core::Config;
 use plut_report::Tally;
 
 use crate::analyze;
+use crate::color::{report_error, report_note};
 use client::Client;
 
 /// Arguments for `plut studio`.
@@ -179,19 +180,19 @@ fn connect(args: &Args) -> Result<(Client, place::Studio, place::PlaceState), Er
 
     let studios = place::studios(&mut client)?;
     let studio = place::select(studios, args.studio_id.as_deref())?;
-    eprintln!("plut: studio: connected to {}", studio.describe());
+    report_note(format_args!("studio: connected to {}", studio.describe()));
 
     let has_state = tools.iter().any(|tool| {
         tool.get("name").and_then(serde_json::Value::as_str) == Some("get_studio_state")
     });
     let state = place::state(&mut client, &studio, has_state)?;
     if state.datamodel != place::Datamodel::Edit {
-        eprintln!(
-            "plut: studio: Studio is in {} mode; analyzing the {} datamodel, so \
+        report_note(format_args!(
+            "studio: Studio is in {} mode; analyzing the {} datamodel, so \
              client-only scripts may be missing",
             state.mode.as_deref().unwrap_or("play"),
             state.datamodel.as_str()
-        );
+        ));
     }
     Ok((client, studio, state))
 }
@@ -222,7 +223,9 @@ fn read_scripts(
                 scripts.dedup_by(|left, right| left.path == right.path);
             }
             Err(error) => {
-                eprintln!("plut: studio: client datamodel not scanned: {error}");
+                report_note(format_args!(
+                    "studio: client datamodel not scanned: {error}"
+                ));
             }
         }
     }
@@ -230,14 +233,14 @@ fn read_scripts(
     let discovered = scripts.len();
     let scripts = filter_scripts(scripts, &args.filter)?;
     if scripts.len() != discovered {
-        eprintln!(
-            "plut: studio: {} of {} scripts match --filter",
+        report_note(format_args!(
+            "studio: {} of {} scripts match --filter",
             scripts.len(),
             discovered
-        );
+        ));
     }
     if scripts.is_empty() {
-        eprintln!("plut: studio: the place has no Lua source containers");
+        report_note("studio: the place has no Lua source containers");
     }
 
     let mut sources = Vec::with_capacity(scripts.len());
@@ -251,7 +254,11 @@ fn read_scripts(
         }
 
         if (index + 1) % 50 == 0 {
-            eprintln!("plut: studio: read {}/{} scripts", index + 1, scripts.len());
+            report_note(format_args!(
+                "studio: read {}/{} scripts",
+                index + 1,
+                scripts.len()
+            ));
         }
     }
 
@@ -326,14 +333,14 @@ fn report_failures(failures: &[(String, String)], discovered: usize) {
         return;
     }
 
-    eprintln!(
-        "plut: studio: {} of {} scripts could not be read",
+    report_error(format_args!(
+        "studio: {} of {} scripts could not be read",
         failures.len(),
         discovered
-    );
+    ));
 
     for (path, message) in failures {
-        eprintln!("plut: studio: {path}: {message}");
+        report_error(format_args!("studio: {path}: {message}"));
     }
 }
 

@@ -18,6 +18,7 @@ use rbx_dom_weak::types::Variant;
 use rbx_dom_weak::{WeakDom, ustr};
 
 use crate::analyze;
+use crate::color::report_note;
 use crate::virtual_project::{self, VirtualScript};
 
 /// Arguments for `plut place`.
@@ -80,40 +81,40 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     let (scripts, skipped) = read(&args.file)?;
 
     if scripts.is_empty() {
-        eprintln!(
-            "plut: place: no scripts with a Source property in {}",
+        report_note(format_args!(
+            "place: no scripts with a Source property in {}",
             args.file.display()
-        );
+        ));
     }
     if skipped.without_source > 0 {
-        eprintln!(
-            "plut: place: {} script(s) have no Source and were not analyzed",
+        report_note(format_args!(
+            "place: {} script(s) have no Source and were not analyzed",
             skipped.without_source
-        );
+        ));
     }
     if skipped.disabled > 0 {
-        eprintln!(
-            "plut: place: {} disabled script(s) were not analyzed",
+        report_note(format_args!(
+            "place: {} disabled script(s) were not analyzed",
             skipped.disabled
-        );
+        ));
     }
 
     if let Some(directory) = &args.dump {
         dump(&scripts, directory)?;
-        eprintln!(
-            "plut: place: wrote {} scripts to {}",
+        report_note(format_args!(
+            "place: wrote {} scripts to {}",
             scripts.len(),
             directory.display()
-        );
+        ));
     }
 
     let total = scripts.len();
     let place = virtual_project::build(scripts, ModelSource::Place)?;
     if place.project.generated > 0 {
-        eprintln!(
-            "plut: place: {} generated scripts were not analyzed",
+        report_note(format_args!(
+            "place: {} generated scripts were not analyzed",
             place.project.generated
-        );
+        ));
     }
 
     let root = args.file.parent().unwrap_or_else(|| Path::new("."));
@@ -139,11 +140,11 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     );
 
     if files + skipped.without_source + skipped.disabled < total {
-        eprintln!(
-            "plut: place: {total} scripts discovered, {files} analyzed, \
+        report_note(format_args!(
+            "place: {total} scripts discovered, {files} analyzed, \
              {} generated, {} disabled, {} without Source",
             place.project.generated, skipped.disabled, skipped.without_source
-        );
+        ));
     }
 
     if tally.at_least(args.deny.into()) > 0 {

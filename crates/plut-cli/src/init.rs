@@ -3,6 +3,9 @@
 use std::path::PathBuf;
 
 use clap::Args as ClapArgs;
+use plut_report::style::Role;
+
+use crate::color::{outln, theme};
 
 /// Arguments for `plut init`.
 #[derive(Debug, ClapArgs)]
@@ -19,7 +22,11 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
     let config = root.join("plut.toml");
 
     if config.is_file() {
-        println!("plut.toml already exists at {}", config.display());
+        outln!(
+            "{} already exists at {}",
+            theme().paint(Role::Muted, false, "plut.toml"),
+            theme().paint(Role::Muted, false, &config.display().to_string())
+        );
     } else {
         let text = "[project]\n\
                     # auto generates a sourcemap with rojo when one is missing.\n\
@@ -37,7 +44,10 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
             path: config.clone(),
             source,
         })?;
-        println!("wrote {}", config.display());
+        outln!(
+            "wrote {}",
+            theme().paint(Role::Strong, true, &config.display().to_string())
+        );
     }
 
     let rules = root.join(".plut/rules");
@@ -45,6 +55,10 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
         path: rules.clone(),
         source,
     })?;
-    println!("custom rules: {}", rules.display());
+    outln!(
+        "{} {}",
+        theme().paint(Role::Muted, false, "custom rules:"),
+        theme().paint(Role::Muted, false, &rules.display().to_string())
+    );
     Ok(())
 }

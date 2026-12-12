@@ -12,6 +12,11 @@ plut .
 The default. One block per finding: rule, path, line, column, message and a one-sentence
 fix. The last line is the file count and the tally.
 
+Colour is automatic: a terminal gets it, a pipe or a log file does not. `NO_COLOR` turns it
+off and `CLICOLOR_FORCE` turns it on; the Windows console is adapted to natively, including
+consoles without ANSI support. The text is identical either way, so a captured run matches
+what the terminal shows.
+
 ## JSON
 
 ```sh
