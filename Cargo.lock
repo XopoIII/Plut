@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "ahash"
-version = "0.8.16"
+version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df3ca8d1551af9c10613a1d38022524dc2ea76206f87b36e9d273bbe8e3e8d05"
+checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "getrandom 0.4.4",
@@ -164,9 +164,9 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cc"
-version = "1.13.0"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -243,9 +243,9 @@ dependencies = [
 
 [[package]]
 name = "cpufeatures"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
@@ -325,9 +325,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "full_moon"
@@ -439,9 +439,9 @@ dependencies = [
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
@@ -594,7 +594,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plut-cli"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "anstream",
  "clap",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "plut-core"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "globset",
  "ignore",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "plut-metrics"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "plut-core",
  "plut-report",
@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "plut-report"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "anstyle",
  "plut-core",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "plut-rules"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "plut-core",
  "plut-syntax",
@@ -659,14 +659,14 @@ dependencies = [
 
 [[package]]
 name = "plut-syntax"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "full_moon",
 ]
 
 [[package]]
 name = "plut-taint"
-version = "2.18.0"
+version = "2.18.1"
 dependencies = [
  "plut-syntax",
 ]
@@ -1071,7 +1071,7 @@ version = "1.2.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "serde_core",
  "serde_spanned",
  "toml_datetime",

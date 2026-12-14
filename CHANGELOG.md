@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.18.1 - 2026-12-14
+
+### Changed
+
+- The dependency tree is refreshed to the latest compatible releases (`ahash`, `cc`,
+  `cpufeatures`, `find-msvc-tools` and `indexmap`).
+
 ## v2.18.0 - 2026-12-12
 
 ### Added
