@@ -48,6 +48,52 @@ pub enum Sanitizer {
     /// the key binding, so it crosses a call when the caller passes the key instead of
     /// the object (`if item.Owner... then Handlers.destroy(player, id) end`).
     OwnerKey,
+    /// Text that has passed the platform filter, such as the result of
+    /// `TextFilterResult:GetNonChatStringForBroadcastAsync()`. The raw result of
+    /// `TextService:FilterStringAsync` is not filtered text; only the methods that
+    /// extract a string from it are.
+    FilteredText,
+}
+
+/// Whether the call returns text that has passed the platform filter.
+///
+/// `TextService:FilterStringAsync` returns a `TextFilterResult`, not a string, so it is
+/// deliberately absent. The legacy `Chat:FilterStringAsync` does return a filtered
+/// string and is included.
+#[must_use]
+pub fn filters_text(call: &plut_syntax::full_moon::ast::FunctionCall) -> bool {
+    use plut_syntax::full_moon::ast::{Call, Suffix};
+
+    let method = call.suffixes().find_map(|suffix| match suffix {
+        Suffix::Call(Call::MethodCall(method)) => Some(method.name().token().to_string()),
+        _ => None,
+    });
+
+    match method.as_deref() {
+        Some(
+            "GetNonChatStringForBroadcastAsync"
+            | "GetChatForUserAsync"
+            | "GetNonChatStringForUserAsync"
+            | "FilterStringForBroadcast",
+        ) => true,
+        Some("FilterStringAsync") => crate::condition::call_path(call)
+            .iter()
+            .any(|part| part == "Chat"),
+        _ => false,
+    }
+}
+
+/// Whether the expression is a call that returns filtered text.
+#[must_use]
+pub fn filters_text_expression(expression: &plut_syntax::full_moon::ast::Expression) -> bool {
+    use plut_syntax::full_moon::ast::Expression;
+
+    match expression {
+        Expression::Parentheses { expression, .. }
+        | Expression::TypeAssertion { expression, .. } => filters_text_expression(expression),
+        Expression::FunctionCall(call) => filters_text(call),
+        _ => false,
+    }
 }
 
 /// A set of sanitizer checks. This is a must-analysis set: a binding is sanitized

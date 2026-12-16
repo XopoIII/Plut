@@ -190,7 +190,7 @@ fn sink_value(
         && table
         && condition::binding_of(expression).is_some()
     {
-        match ambiguous_kind(&value) {
+        match crate::text::ambiguous_kind(&value) {
             Some("table") => {
                 return Some((span, value, sink.to_owned(), "table".to_owned()));
             }
@@ -281,42 +281,6 @@ fn last_method(call: &FunctionCall) -> Option<String> {
             _ => None,
         })
         .last()
-}
-
-fn ambiguous_kind(value: &str) -> Option<&'static str> {
-    let value = value.to_ascii_lowercase();
-    if [
-        "payload", "table", "data", "list", "items", "settings", "config",
-    ]
-    .iter()
-    .any(|word| value.contains(word))
-    {
-        return Some("table");
-    }
-    if [
-        "name",
-        "text",
-        "message",
-        "label",
-        "title",
-        "description",
-        "string",
-        "str",
-    ]
-    .iter()
-    .any(|word| value.contains(word))
-    {
-        return Some("string");
-    }
-    if [
-        "amount", "price", "quantity", "count", "damage", "coins", "value", "number", "num",
-    ]
-    .iter()
-    .any(|word| value.contains(word))
-    {
-        return Some("number");
-    }
-    None
 }
 
 fn describe(expression: &Expression) -> String {

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use plut_core::Gb117Options;
-use plut_rules::{gb110, gb111, gb113, gb114, gb117};
+use plut_rules::{gb110, gb111, gb113, gb114, gb117, gb119};
 
 use support::fixture;
 
@@ -368,4 +368,73 @@ fn gb117_follows_a_handler_in_a_nested_local_table() {
     );
 
     assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn gb119_follows_client_text_into_a_module_broadcast() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(function(player, message)\n\
+         \tHandlers.broadcast(player, message)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.broadcast(player, message)\n\
+         \tRemote:FireAllClients(message)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB119".to_owned(), "on".to_owned())]);
+    let findings = gb119::check_project(&fixture.project, &fixture.sources, &switches);
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb119_follows_client_text_into_a_module_ui_write() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(function(player, message)\n\
+         \tHandlers.show(player, message)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.show(player, message)\n\
+         \tscript.Parent.Sign.SurfaceGui.TextLabel.Text = message\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB119".to_owned(), "on".to_owned())]);
+    let findings = gb119::check_project(&fixture.project, &fixture.sources, &switches);
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb119_stays_quiet_when_the_module_filters() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(function(player, message)\n\
+         \tHandlers.broadcast(player, message)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.broadcast(player, message)\n\
+         \tlocal safe = TextService:FilterStringForBroadcast(message, player.UserId)\n\
+         \tRemote:FireAllClients(safe)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB119".to_owned(), "on".to_owned())]);
+    let findings = gb119::check_project(&fixture.project, &fixture.sources, &switches);
+
+    assert_eq!(findings.len(), 0, "{findings:?}");
 }

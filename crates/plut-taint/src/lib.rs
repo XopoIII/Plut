@@ -28,7 +28,9 @@ pub use condition::{ConditionFacts, facts};
 pub use graph::{Edge, FlowGraph, NodeId};
 pub use handler::{Handler, HandlerTarget, handler_paths, handlers, named_target};
 pub use lattice::{Taint, TaintValue};
-pub use sanitizer::{Sanitizer, SanitizerFact, SanitizerSet, SanitizerUse};
+pub use sanitizer::{
+    Sanitizer, SanitizerFact, SanitizerSet, SanitizerUse, filters_text, filters_text_expression,
+};
 pub use solver::solve;
 pub use state::{Binding, State};
 pub use tags::Tags;

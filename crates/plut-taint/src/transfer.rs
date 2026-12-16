@@ -103,6 +103,10 @@ fn assign_expression(target: &Binding, source_expr: Option<&Expression>, state: 
     if let Some(source) = source_expr.and_then(condition::binding_of) {
         state.copy_sanitizers(&source, target);
     }
+
+    if source_expr.is_some_and(crate::sanitizer::filters_text_expression) {
+        state.sanitize(target, crate::sanitizer::Sanitizer::FilteredText);
+    }
 }
 
 /// Evaluate one expression against the current state.

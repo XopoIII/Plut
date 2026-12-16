@@ -34,7 +34,8 @@ pub(crate) fn project(
             || plut_rules::gb111::enabled(switches)
             || plut_rules::gb114::enabled(switches)
             || plut_rules::gb117::enabled(switches)
-            || plut_rules::gb118::enabled(switches));
+            || plut_rules::gb118::enabled(switches)
+            || plut_rules::gb119::enabled(switches));
 
     for file in &project.files {
         let source = match fs::read_to_string(&file.path) {
@@ -124,6 +125,9 @@ fn project_rules(
     }
     if roblox && plut_rules::gb114::enabled(switches) {
         findings.extend(plut_rules::gb114::check_project(project, modules, switches));
+    }
+    if roblox && plut_rules::gb119::enabled(switches) {
+        findings.extend(plut_rules::gb119::check_project(project, modules, switches));
     }
     if roblox && plut_rules::gb906::enabled(switches) {
         findings.extend(plut_rules::gb906::check(project, modules, switches));

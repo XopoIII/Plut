@@ -24,6 +24,7 @@ pub mod gb115;
 pub mod gb116;
 pub mod gb117;
 pub mod gb118;
+pub mod gb119;
 pub mod gb201;
 pub mod gb202;
 pub mod gb203;
@@ -57,6 +58,7 @@ pub mod lute;
 mod script;
 pub mod secrets;
 mod sink;
+mod text;
 pub mod tokens;
 
 use plut_core::{Finding, Namespace, Severity, SourceFile, Span};
@@ -275,6 +277,7 @@ static RULES: &[&dyn Rule] = &[
     &gb115::Gb115,
     &gb117::Gb117,
     &gb118::Gb118,
+    &gb119::Gb119,
     &gb201::Gb201,
     &gb202::Gb202,
     &gb203::Gb203,

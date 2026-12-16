@@ -38,6 +38,7 @@ narrows the run; it does not turn a rule on, so a rule that is off by default st
 | [GB116](/Plut/rules/gb116/) | unbounded-blink-field-reaches-sink | warning | medium | roblox | 20 | off |
 | [GB117](/Plut/rules/gb117/) | vehicle-remote-without-ownership | warning | high | roblox | 862 | off |
 | [GB118](/Plut/rules/gb118/) | client-selected-instance-destroyed | warning | high | roblox | 639 | on |
+| [GB119](/Plut/rules/gb119/) | unfiltered-client-text | warning | high | roblox | 116 | off |
 | [GB201](/Plut/rules/gb201/) | loadstring-computed-string | error | high | any | 94 | on |
 | [GB202](/Plut/rules/gb202/) | require-computed-id | warning | medium | any | 94 | on |
 | [GB203](/Plut/rules/gb203/) | obfuscated-loadstring | error | high | any | 94 | off |

@@ -117,7 +117,7 @@ pub fn category_for(id: &str) -> Option<Category> {
 
     let number = id.strip_prefix("GB")?.parse::<u16>().ok()?;
     Some(match number {
-        101..=111 => Category::TrustBoundary,
+        101..=111 | 119 => Category::TrustBoundary,
         112..=118 => Category::DataAndConcurrency,
         201..=204 => Category::CodeExecution,
         301..=309 => Category::IsolationAndRuntime,

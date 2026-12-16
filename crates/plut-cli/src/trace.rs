@@ -374,6 +374,7 @@ fn sanitizer_names(set: SanitizerSet) -> Vec<&'static str> {
         Sanitizer::Distance,
         Sanitizer::Owner,
         Sanitizer::OwnerKey,
+        Sanitizer::FilteredText,
     ];
 
     ALL.iter()
@@ -392,6 +393,7 @@ fn sanitizer_names(set: SanitizerSet) -> Vec<&'static str> {
             Sanitizer::Distance => "Distance",
             Sanitizer::Owner => "Owner",
             Sanitizer::OwnerKey => "OwnerKey",
+            Sanitizer::FilteredText => "FilteredText",
         })
         .collect()
 }

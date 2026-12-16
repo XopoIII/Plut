@@ -293,6 +293,19 @@
       ]
     },
     {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 116,
+      "default": false,
+      "doc": "rules/gb119",
+      "id": "GB119",
+      "name": "unfiltered-client-text",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
       "category": "code-execution",
       "confidence": "high",
       "cwe": 94,
