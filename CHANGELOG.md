@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.19.0 - 2026-12-16
+
+### Added
+
+- `GB119` reports client text that reaches another player without a `TextService`
+  filter: a broadcast, a chat message or a server-visible `.Text` write. The rule
+  follows text across `require`, treats the `TextFilterResult` methods as the
+  sanitizer, and is opt-in until it is measured on the corpus.
+- `plut trace` shows the `FilteredText` sanitizer, so a filtered text binding and a
+  missing filter are visible in the handler trace.
+
 ## v2.18.1 - 2026-12-14
 
 ### Changed

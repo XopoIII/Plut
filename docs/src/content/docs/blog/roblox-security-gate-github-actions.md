@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: XopoIII/Plut@v2.18.1
+      - uses: XopoIII/Plut@v2.19.0
         with:
           path: .
           args: --deny error
