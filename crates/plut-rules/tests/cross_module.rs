@@ -6,7 +6,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use plut_core::Gb117Options;
+use plut_core::{Gb117Options, TraceStepKind};
 use plut_rules::{gb110, gb111, gb113, gb114, gb117, gb119};
 
 use support::fixture;
@@ -31,6 +31,26 @@ fn gb110_follows_a_number_into_a_module() {
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(
         findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+
+    let trace = &findings[0].trace;
+    assert!(trace.len() >= 3, "{trace:?}");
+    assert_eq!(trace[0].kind, TraceStepKind::Source);
+    assert_eq!(
+        trace[0].path,
+        PathBuf::from("ServerScriptService/Shop.luau")
+    );
+    assert!(
+        trace
+            .iter()
+            .any(|step| step.kind == TraceStepKind::Propagation && step.label.contains("handle")),
+        "{trace:?}"
+    );
+    let sink = trace.last().expect("a sink step");
+    assert_eq!(sink.kind, TraceStepKind::Sink);
+    assert_eq!(
+        sink.path,
         PathBuf::from("ServerScriptService/Handlers.luau")
     );
 }

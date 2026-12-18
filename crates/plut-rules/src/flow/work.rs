@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use plut_core::Finding;
+use plut_core::{Finding, TraceStep};
 use plut_syntax::full_moon::ast::{Expression, FunctionBody, FunctionCall};
 use plut_taint::{Binding, Cfg, Node, State, TaintValue, condition, transfer};
 
@@ -36,6 +36,7 @@ where
             mut state,
             guarded,
             origins,
+            path,
         } = work;
         let Some(item) = pass.data.get(key.file).and_then(Option::as_ref) else {
             continue;
@@ -66,6 +67,7 @@ where
                 body: &body,
                 origins: &origins,
                 state,
+                path: &path,
             };
 
             out.extend(emit_findings(sink.as_deref_mut(), &ctx, &cfg, id, &cursor));
@@ -90,6 +92,8 @@ struct Cursor<'a> {
     body: &'a FunctionBody,
     origins: &'a BTreeSet<usize>,
     state: &'a State,
+    /// The witness path from the handler to this body.
+    path: &'a [TraceStep],
 }
 
 /// Emit the findings for one CFG node, if a sink is installed.
@@ -106,13 +110,23 @@ where
     let Some(sink) = sink else {
         return Vec::new();
     };
-    sink(
+    let mut findings = sink(
         ctx,
         cfg.node(id),
         cursor.state,
         cursor.guarded,
         cursor.origins,
-    )
+    );
+
+    for finding in &mut findings {
+        if finding.trace.is_empty() {
+            finding.trace = cursor.path.to_vec();
+            let sink_step = super::trace::sink(finding);
+            super::trace::append(&mut finding.trace, sink_step);
+        }
+    }
+
+    findings
 }
 
 /// Join one function's return taint into its summary.
@@ -149,12 +163,19 @@ fn enqueue_argument_closure(
         || pass
             .body_ownership
             .is_some_and(|sanitizers| crate::guard::has_ownership_check(&body, sanitizers));
+    let mut path = cursor.path.to_vec();
+    if let Some(item) = pass.data[cursor.file].as_ref()
+        && let Some(step) = super::trace::closure(&item.source, &item.parsed, argument)
+    {
+        super::trace::append(&mut path, step);
+    }
     enqueue_closure(
         cursor.file,
         body,
         cursor.state.clone(),
         guarded,
         cursor.origins.clone(),
+        path,
         seeds,
         queue,
     );
@@ -203,7 +224,13 @@ fn seed_call(
         pass.body_ownership,
         call,
     );
-    record_seed(seeds, queue, key, &next, guarded, cursor, function);
+    let mut path = cursor.path.to_vec();
+    if let Some(item) = pass.data[cursor.file].as_ref()
+        && let Some(step) = super::trace::call(&item.source, &item.parsed, call, &function.name)
+    {
+        super::trace::append(&mut path, step);
+    }
+    record_seed(seeds, queue, key, &next, guarded, cursor, function, path);
 }
 
 /// The initial state for a callee: closures keep the caller's locals, named functions start clean.
@@ -256,6 +283,10 @@ fn seed_parameter(
 }
 
 /// Merge a new callee state into the seed map and queue the callee when anything changed.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one seed needs the queue, the state, the guard, the cursor and the witness"
+)]
 fn record_seed(
     seeds: &mut BTreeMap<Key, Seed>,
     queue: &mut VecDeque<Work>,
@@ -264,6 +295,7 @@ fn record_seed(
     guarded: bool,
     cursor: &Cursor<'_>,
     function: &cross::Function,
+    path: Vec<TraceStep>,
 ) {
     let changed = if let Some(existing) = seeds.get_mut(&key) {
         let state_changed = existing.state.join(next);
@@ -272,7 +304,8 @@ fn record_seed(
         let before = existing.origins.len();
         existing.origins.extend(cursor.origins.iter().copied());
         let origin_changed = existing.origins.len() != before;
-        state_changed || guard_changed || origin_changed
+        let path_changed = super::trace::merge(&mut existing.path, path);
+        state_changed || guard_changed || origin_changed || path_changed
     } else {
         seeds.insert(
             key,
@@ -280,6 +313,7 @@ fn record_seed(
                 state: next.clone(),
                 guarded,
                 origins: cursor.origins.clone(),
+                path: path.clone(),
             },
         );
         true
@@ -294,6 +328,7 @@ fn record_seed(
             state: seed.state.clone(),
             guarded: seed.guarded,
             origins: seed.origins.clone(),
+            path: seed.path.clone(),
         });
     }
 }

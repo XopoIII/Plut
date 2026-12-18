@@ -2,7 +2,7 @@
 //! context. A file that cannot be read or parsed becomes `GB000`; it is never dropped
 //! (ADR-006).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 
 use plut_core::{
@@ -74,14 +74,27 @@ pub(crate) fn project(
 
     project_rules(project, &modules, switches, config, targets, &mut findings);
 
-    let mut unique = BTreeSet::new();
-    findings.retain(|finding| {
-        unique.insert((
+    // One finding per rule and location. A project pass knows the source-to-sink path
+    // that the per-file pass could not see, so a duplicate keeps the trace rather than
+    // dropping it with the second finding.
+    let mut unique: BTreeMap<(String, std::path::PathBuf, usize), usize> = BTreeMap::new();
+    let mut kept: Vec<Finding> = Vec::with_capacity(findings.len());
+    for finding in findings {
+        let key = (
             finding.rule.clone(),
             finding.path.clone(),
             finding.span.start,
-        ))
-    });
+        );
+        if let Some(&index) = unique.get(&key) {
+            if kept[index].trace.is_empty() && !finding.trace.is_empty() {
+                kept[index].trace = finding.trace;
+            }
+        } else {
+            unique.insert(key, kept.len());
+            kept.push(finding);
+        }
+    }
+    findings = kept;
 
     for finding in &mut findings {
         if finding.source_hash.is_none() {

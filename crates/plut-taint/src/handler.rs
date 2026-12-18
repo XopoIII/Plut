@@ -55,6 +55,26 @@ impl Handler {
         state
     }
 
+    /// The byte range of a parameter by name, the player parameter included.
+    ///
+    /// The range is resolved from the body, so a handler built by the project layer
+    /// keeps the spans of the function it points at.
+    #[must_use]
+    pub fn parameter_range(&self, name: &str) -> Option<(usize, usize)> {
+        self.body.parameters().iter().find_map(|parameter| {
+            let Parameter::Name(token) = parameter else {
+                return None;
+            };
+            if token.token().to_string() != name {
+                return None;
+            }
+            Some((
+                token.token().start_position().bytes(),
+                token.token().end_position().bytes(),
+            ))
+        })
+    }
+
     /// Build the function graph and run the transfer.
     #[must_use]
     pub fn analyze(&self) -> Vec<Option<State>> {

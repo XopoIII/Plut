@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use plut_core::TraceStep;
 use plut_syntax::full_moon::ast::FunctionBody;
 use plut_syntax::full_moon::node::Node as _;
 use plut_syntax::full_moon::tokenizer::Position;
@@ -43,11 +44,15 @@ pub(super) fn seed_handlers(
             } else {
                 BTreeSet::new()
             };
-            enqueue(file, handler, guarded, origins, seeds, queue);
+            let path = super::trace::sources(&item.source, &item.parsed, &handler);
+            enqueue(file, handler, guarded, origins, path, seeds, queue);
         }
 
         for path in plut_taint::handler_paths(&item.parsed.ast) {
             let Some((target, function)) = cross::resolve_handler(data, fields, file, &path) else {
+                continue;
+            };
+            let Some(target_item) = data[target].as_ref() else {
                 continue;
             };
 
@@ -82,17 +87,23 @@ pub(super) fn seed_handlers(
             } else {
                 BTreeSet::new()
             };
-            enqueue(target, handler, guarded, origins, seeds, queue);
+            let path = super::trace::sources(&target_item.source, &target_item.parsed, &handler);
+            enqueue(target, handler, guarded, origins, path, seeds, queue);
         }
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a queue seed carries the state, the guard, the origins and the witness"
+)]
 pub(super) fn enqueue_closure(
     file: usize,
     body: FunctionBody,
     state: State,
     guarded: bool,
     origins: BTreeSet<usize>,
+    path: Vec<TraceStep>,
     seeds: &mut BTreeMap<Key, Seed>,
     queue: &mut VecDeque<Work>,
 ) {
@@ -107,7 +118,8 @@ pub(super) fn enqueue_closure(
         let before = existing.origins.len();
         existing.origins.extend(origins);
         let origin_changed = existing.origins.len() != before;
-        if state_changed || guard_changed || origin_changed {
+        let path_changed = super::trace::merge(&mut existing.path, path);
+        if state_changed || guard_changed || origin_changed || path_changed {
             queue.push_back(Work {
                 key,
                 name: None,
@@ -115,6 +127,7 @@ pub(super) fn enqueue_closure(
                 state: existing.state.clone(),
                 guarded: existing.guarded,
                 origins: existing.origins.clone(),
+                path: existing.path.clone(),
             });
         }
         return;
@@ -125,6 +138,7 @@ pub(super) fn enqueue_closure(
             state: state.clone(),
             guarded,
             origins: origins.clone(),
+            path: path.clone(),
         },
     );
     queue.push_back(Work {
@@ -134,6 +148,7 @@ pub(super) fn enqueue_closure(
         state,
         guarded,
         origins,
+        path,
     });
 }
 
@@ -142,6 +157,7 @@ pub(super) fn enqueue(
     handler: plut_taint::Handler,
     guarded: bool,
     origins: BTreeSet<usize>,
+    path: Vec<TraceStep>,
     seeds: &mut BTreeMap<Key, Seed>,
     queue: &mut VecDeque<Work>,
 ) {
@@ -155,7 +171,8 @@ pub(super) fn enqueue(
         let before = existing.origins.len();
         existing.origins.extend(origins);
         let origin_changed = existing.origins.len() != before;
-        if guard_changed || origin_changed {
+        let path_changed = super::trace::merge(&mut existing.path, path);
+        if guard_changed || origin_changed || path_changed {
             queue.push_back(Work {
                 key,
                 name: None,
@@ -163,6 +180,7 @@ pub(super) fn enqueue(
                 state: existing.state.clone(),
                 guarded: existing.guarded,
                 origins: existing.origins.clone(),
+                path: existing.path.clone(),
             });
         }
         return;
@@ -175,6 +193,7 @@ pub(super) fn enqueue(
             state: state.clone(),
             guarded,
             origins: origins.clone(),
+            path: path.clone(),
         },
     );
     queue.push_back(Work {
@@ -184,6 +203,7 @@ pub(super) fn enqueue(
         state,
         guarded,
         origins,
+        path,
     });
 }
 
