@@ -35,3 +35,6 @@ CLAUDE.local.md
 
 # Pinned GB117 corpus, downloaded by scripts/fetch-gb117.sh.
 /tests/gb117
+
+# Local work plan: the queue of improvements, not part of the project.
+/plans/work-plan.md
