@@ -64,6 +64,10 @@
         "help": { "type": "string" },
         "exploit": { "type": "string" },
         "remediation": { "type": "string" },
+        "trace": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/traceStep" }
+        },
         "edits": {
           "type": "array",
           "items": { "$ref": "#/$defs/edit" }
@@ -81,6 +85,22 @@
       "properties": {
         "start": { "type": "integer", "minimum": 0 },
         "end": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "traceStep": {
+      "type": "object",
+      "required": ["kind", "path", "line", "column", "span", "label"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["source", "propagation", "sanitizer", "sink"]
+        },
+        "path": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 },
+        "span": { "$ref": "#/$defs/span" },
+        "label": { "type": "string" }
       },
       "additionalProperties": false
     },
