@@ -287,6 +287,9 @@ impl<'a> Builder<'a> {
             continue_to: Some(header),
         };
         let body = self.block(statement.block(), header, inner);
+        // The loop may run zero times, so the statement after it is reachable from the
+        // header. The back edge from the body joins the effects of an executed loop.
+        self.graph.add_plain_edge(header, next);
         self.graph.add_plain_edge(header, body);
         header
     }
@@ -308,6 +311,8 @@ impl<'a> Builder<'a> {
             continue_to: Some(header),
         };
         let body = self.block(statement.block(), header, inner);
+        // Same as the numeric loop: zero iterations still reach the next statement.
+        self.graph.add_plain_edge(header, next);
         self.graph.add_plain_edge(header, body);
         header
     }

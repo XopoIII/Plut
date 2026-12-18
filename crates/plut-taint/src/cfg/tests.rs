@@ -60,6 +60,29 @@ fn a_local_does_not_escape_its_branch() {
 }
 
 #[test]
+fn a_numeric_for_reaches_the_statement_after_it() {
+    let parsed = function(
+        "local function f(amount)\n\
+         \tlocal value = 0\n\
+         \tfor _ = 1, 3 do value = amount end\n\
+         \tprint(value)\n\
+         end",
+    );
+    let cfg = Cfg::build(body(&parsed));
+    let mut initial = State::default();
+    initial.assign(
+        &Binding::from("amount"),
+        crate::lattice::TaintValue::tainted(crate::tags::Tags::NUMBER),
+    );
+    let states = cfg.analyze(initial);
+    let printed = (0..cfg.graph().node_count())
+        .find(|id| matches!(cfg.node(*id), Node::Stmt(Stmt::FunctionCall(_))))
+        .expect("print statement");
+    let state = states[printed].as_ref().expect("reachable");
+    assert!(state.get(&Binding::from("value")).is_tainted());
+}
+
+#[test]
 fn a_clear_node_lists_the_locals() {
     let parsed = function("local function f()\n local x = 1\nend");
     let cfg = Cfg::build(body(&parsed));
