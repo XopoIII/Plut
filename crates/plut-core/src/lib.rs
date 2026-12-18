@@ -14,8 +14,8 @@ pub mod run_context;
 pub mod sourcemap;
 
 pub use config::{
-    Config, Contexts, Gb117Options, Model, RuleOptions, RuntimeSemantics, SemanticsConfig, Target,
-    TargetMask, TargetsConfig, TraceConfig,
+    Config, Contexts, Gb117Options, Model, RuleOptions, RuntimeSemantics, Selector,
+    SemanticsConfig, TaintConfig, Target, TargetMask, TargetsConfig, TraceConfig,
 };
 pub use error::Error;
 pub use finding::{

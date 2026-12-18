@@ -58,6 +58,10 @@ pub enum Error {
         source: ignore::Error,
     },
 
+    /// A configuration value is invalid.
+    #[error("invalid configuration: {0}")]
+    Config(String),
+
     /// An exclude glob from the configuration is invalid.
     #[error("invalid exclude glob {pattern}: {source}")]
     Glob {

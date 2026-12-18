@@ -11,9 +11,11 @@ use crate::Error;
 
 mod contexts;
 mod run;
+mod taint;
 
 pub use contexts::Contexts;
 pub use run::{DEFAULT_EXCLUDES, RunConfig};
+pub use taint::{Selector, TaintConfig};
 
 /// Project-level configuration, read from `plut.toml` at the project root.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -31,6 +33,8 @@ pub struct Config {
     pub rule: RuleOptions,
     /// Additional sources, sinks and sanitizers for the standalone runtimes.
     pub semantics: SemanticsConfig,
+    /// Project-specific sinks and sanitizers for `GB120`.
+    pub taint: TaintConfig,
     /// Project-specific authoritative calls for `plut trace --stats`.
     pub trace: TraceConfig,
 }
@@ -369,7 +373,12 @@ impl Config {
             source,
         })?;
 
-        toml::from_str(&text).map_err(|source| Error::ParseToml { path, source })
+        let config: Self = toml::from_str(&text).map_err(|source| Error::ParseToml {
+            path: path.clone(),
+            source,
+        })?;
+        config.taint.validate().map_err(Error::Config)?;
+        Ok(config)
     }
 }
 
