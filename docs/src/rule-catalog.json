@@ -306,6 +306,19 @@
       ]
     },
     {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": 20,
+      "default": false,
+      "doc": "rules/gb120",
+      "id": "GB120",
+      "name": "client-value-reaches-project-sink",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
       "category": "code-execution",
       "confidence": "high",
       "cwe": 94,

@@ -31,6 +31,12 @@ dir = ".plut/rules"
 runtime = "luneblox"
 timeout = 60
 
+[taint]
+# Project-defined sinks and sanitizers for GB120.
+# An entry is Name, Name:param:N (one-based) or Name:return.
+sinks = ["Services.handle", "Profile.add:param:2"]
+sanitizers = ["isValid"]
+
 [rules]
 GB204 = "off"
 GB303 = "on"
@@ -43,6 +49,12 @@ sanitizers = ["owner", "vehicletokens", "isdescendantof"]
 
 `[custom]` is optional. A project without a rules directory never starts the runtime; see
 [Custom rules](/Plut/guides/custom-rules/).
+
+`[taint]` is optional and feeds `GB120`: a call listed as a sink is reported when a
+client-controlled value reaches it. An entry that is not `Name`, `Name:param:N` or
+`Name:return` fails the run at load (exit `3`), never silently. See
+[GB120](/Plut/rules/gb120/) for the grammar and `plut trace --models` for the effective
+model.
 
 ## Rule switches
 

@@ -11,6 +11,7 @@ are present. It is the tool for answering "why is this finding missing?".
 plut trace .
 plut trace ../BlinkBlox
 plut trace --stats .
+plut trace --models .   # the effective [taint] model, then exit
 ```
 
 Example output:
