@@ -25,6 +25,7 @@ pub mod gb116;
 pub mod gb117;
 pub mod gb118;
 pub mod gb119;
+pub mod gb120;
 pub mod gb201;
 pub mod gb202;
 pub mod gb203;
@@ -337,6 +338,7 @@ pub fn all_meta() -> Vec<&'static RuleMeta> {
     let mut rules: Vec<&'static RuleMeta> = registry().iter().map(|rule| rule.meta()).collect();
     rules.extend(idl::rules().iter().map(|rule| rule.meta));
     rules.push(&gb103::GB103);
+    rules.push(&gb120::GB120);
     rules.push(&gb116::GB116);
     rules.push(&gb902::GB902);
     rules.push(&idl::GB921);
@@ -359,6 +361,7 @@ pub fn all_on() -> std::collections::BTreeMap<String, String> {
         switches.insert(rule.meta.id.to_owned(), "on".to_owned());
     }
     switches.insert(gb103::GB103.id.to_owned(), "on".to_owned());
+    switches.insert(gb120::GB120.id.to_owned(), "on".to_owned());
     switches.insert(gb902::GB902.id.to_owned(), "on".to_owned());
     switches.insert(gb116::GB116.id.to_owned(), "on".to_owned());
     switches.insert(idl::GB921.id.to_owned(), "on".to_owned());

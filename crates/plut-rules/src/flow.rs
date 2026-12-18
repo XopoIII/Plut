@@ -282,7 +282,7 @@ fn is_guarded(
     already || callee_body || caller
 }
 
-fn call_arguments(call: &FunctionCall) -> Vec<&Expression> {
+pub(crate) fn call_arguments(call: &FunctionCall) -> Vec<&Expression> {
     let suffixes: Vec<&Suffix> = call.suffixes().collect();
     let arguments = suffixes.iter().rev().find_map(|suffix| match suffix {
         Suffix::Call(Call::MethodCall(method)) => Some(method.args()),

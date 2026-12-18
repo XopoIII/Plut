@@ -6,8 +6,8 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use plut_core::{Gb117Options, TraceStepKind};
-use plut_rules::{gb110, gb111, gb113, gb114, gb117, gb119};
+use plut_core::{Gb117Options, TaintConfig, TraceStepKind};
+use plut_rules::{gb110, gb111, gb113, gb114, gb117, gb119, gb120};
 
 use support::fixture;
 
@@ -435,6 +435,74 @@ fn gb119_follows_client_text_into_a_module_ui_write() {
     assert_eq!(
         findings[0].path,
         PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb120_reports_a_configured_sink() {
+    let fixture = fixture(
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tServices.handle(amount)\n\
+         end)",
+        "return {}",
+    );
+
+    let switches = BTreeMap::from([("GB120".to_owned(), "on".to_owned())]);
+    let model = TaintConfig {
+        sinks: vec!["Services.handle".to_owned()],
+        sanitizers: Vec::new(),
+    };
+    let findings = gb120::check_project(&fixture.project, &fixture.sources, &switches, &model);
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(!findings[0].trace.is_empty(), "the path is the evidence");
+}
+
+#[test]
+fn gb120_honours_a_configured_sanitizer() {
+    let fixture = fixture(
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tServices.handle(isValid(amount))\n\
+         end)",
+        "return {}",
+    );
+
+    let switches = BTreeMap::from([("GB120".to_owned(), "on".to_owned())]);
+    let model = TaintConfig {
+        sinks: vec!["Services.handle".to_owned()],
+        sanitizers: vec!["isValid".to_owned()],
+    };
+    let findings = gb120::check_project(&fixture.project, &fixture.sources, &switches, &model);
+
+    assert_eq!(findings.len(), 0, "{findings:?}");
+}
+
+#[test]
+fn gb120_reads_only_the_named_argument() {
+    let fixture = fixture(
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tServices.handle(player, amount)\n\
+         end)",
+        "return {}",
+    );
+
+    let switches = BTreeMap::from([("GB120".to_owned(), "on".to_owned())]);
+    let second = TaintConfig {
+        sinks: vec!["Services.handle:param:2".to_owned()],
+        sanitizers: Vec::new(),
+    };
+    assert_eq!(
+        gb120::check_project(&fixture.project, &fixture.sources, &switches, &second).len(),
+        1
+    );
+
+    let first = TaintConfig {
+        sinks: vec!["Services.handle:param:1".to_owned()],
+        sanitizers: Vec::new(),
+    };
+    assert_eq!(
+        gb120::check_project(&fixture.project, &fixture.sources, &switches, &first).len(),
+        0
     );
 }
 

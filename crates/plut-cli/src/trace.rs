@@ -31,6 +31,10 @@ pub(crate) struct Args {
     #[arg(long)]
     pub stats: bool,
 
+    /// Print the effective [taint] model and exit.
+    #[arg(long)]
+    pub models: bool,
+
     /// Use this configuration file instead of `plut.toml`.
     #[arg(long, value_name = "FILE")]
     pub config: Option<PathBuf>,
@@ -58,12 +62,27 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
             &[],
         );
 
+        if args.models {
+            print_models(&config.taint);
+            continue;
+        }
+
+        // A [taint] sink is authoritative for the coverage summary and the call
+        // labels as well, so trace shows the project's own model.
+        let extra_sinks: Vec<String> = config
+            .trace
+            .sinks
+            .iter()
+            .chain(config.taint.sinks.iter())
+            .cloned()
+            .collect();
+
         if args.stats {
             let sources = load_sources(&project)?;
             print_coverage(&plut_rules::trust_boundary_coverage(
                 &project,
                 &sources,
-                &config.trace.sinks,
+                &extra_sinks,
             ));
             continue;
         }
@@ -88,7 +107,7 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
                 continue;
             };
 
-            trace_handlers(&parsed, file, &config.trace.sinks);
+            trace_handlers(&parsed, file, &extra_sinks);
         }
     }
 
@@ -219,6 +238,24 @@ fn calls_in_node(node: &Node<'_>) -> Vec<FunctionCall> {
         _ => {}
     }
     collect.calls
+}
+
+fn print_models(model: &plut_core::TaintConfig) {
+    let theme = theme();
+    outln!("{}", theme.paint(Role::Accent, true, "taint model"));
+    if model.is_empty() {
+        outln!("  {}", theme.paint(Role::Muted, false, "empty"));
+        return;
+    }
+    for (label, values) in [("sinks", &model.sinks), ("sanitizers", &model.sanitizers)] {
+        if !values.is_empty() {
+            outln!(
+                "  {}: {}",
+                theme.paint(Role::Muted, false, label),
+                values.join(", ")
+            );
+        }
+    }
 }
 
 fn print_semantics(semantics: &plut_rules::SemanticsSummary) {

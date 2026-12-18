@@ -35,7 +35,8 @@ pub(crate) fn project(
             || plut_rules::gb114::enabled(switches)
             || plut_rules::gb117::enabled(switches)
             || plut_rules::gb118::enabled(switches)
-            || plut_rules::gb119::enabled(switches));
+            || plut_rules::gb119::enabled(switches)
+            || plut_rules::gb120::enabled(switches));
 
     for file in &project.files {
         let source = match fs::read_to_string(&file.path) {
@@ -142,6 +143,7 @@ fn project_rules(
     if roblox && plut_rules::gb119::enabled(switches) {
         findings.extend(plut_rules::gb119::check_project(project, modules, switches));
     }
+    findings.extend(taint_model(roblox, project, modules, switches, config));
     if roblox && plut_rules::gb906::enabled(switches) {
         findings.extend(plut_rules::gb906::check(project, modules, switches));
     }
@@ -181,6 +183,21 @@ fn project_rules(
         findings.retain(|finding| !plut_rules::gb902::supersedes(finding, &specific));
         findings.extend(specific);
     }
+}
+
+/// The project-level `GB120` pass, kept out of `project_rules` so its branch count
+/// stays readable.
+fn taint_model(
+    roblox: bool,
+    project: &Project,
+    modules: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    config: &Config,
+) -> Vec<Finding> {
+    if !roblox || config.taint.is_empty() || !plut_rules::gb120::enabled(switches) {
+        return Vec::new();
+    }
+    plut_rules::gb120::check_project(project, modules, switches, &config.taint)
 }
 
 /// The immutable inputs for one Luau file.
