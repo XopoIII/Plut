@@ -32,6 +32,9 @@ remediation and a `trace`: an array of source-to-sink steps, each with its kind,
 line, column, byte span and label. The schema version moves whenever a field is removed or
 changes meaning; additive fields do not bump it.
 
+Each finding also carries a `fingerprint` when it has one: the stable key that the
+baseline, SARIF and the triage file share.
+
 The JSON Schema is published at
 [`/Plut/plut.schema.json`](/Plut/plut.schema.json). CI validates the output against it.
 
@@ -89,6 +92,21 @@ project that already has a backlog, then remove entries as they are fixed.
 
 The default `plut-baseline.json` may be absent. A path passed with `--baseline` must exist:
 a missing explicit baseline is a usage error (exit `3`), not a silent no-op.
+
+## Triage
+
+```sh
+plut --format json    # read a finding's fingerprint
+plut triage add 685e70fd5b721700 --status accepted-risk --reason "reviewed" --expires 2027-01-01
+plut triage list
+plut --triage plut-triage.json
+```
+
+A triage entry records a reviewed decision, where a baseline freezes a backlog. The
+`plut-triage.json` file is read automatically when it exists. An entry past its `expires`
+date stops hiding its finding, so it comes back for review. `--show-triaged` prints what
+was hidden. `plut triage remove <fingerprint>` deletes an entry; `--status false-positive`
+records a rejected finding.
 
 ## Severity and exit
 

@@ -21,6 +21,7 @@ mod studio;
 mod suppress;
 mod switches;
 mod trace;
+mod triage;
 mod validate;
 mod virtual_project;
 
@@ -125,6 +126,14 @@ struct Cli {
     #[arg(long)]
     exit_zero: bool,
 
+    /// Triage file, relative to the working directory. Defaults to plut-triage.json.
+    #[arg(long, value_name = "FILE")]
+    triage: Option<PathBuf>,
+
+    /// Print findings hidden by the triage file.
+    #[arg(long)]
+    show_triaged: bool,
+
     /// Never run `rojo sourcemap`; use only what is on disk.
     #[arg(long)]
     no_generate: bool,
@@ -189,6 +198,8 @@ enum Command {
     Init(init::Args),
     /// Check, scaffold and test custom rules.
     Rules(rules::Args),
+    /// Record and inspect reviewed findings.
+    Triage(triage::Args),
 }
 
 fn main() -> ExitCode {
@@ -209,6 +220,16 @@ fn main() -> ExitCode {
     if let Some(path) = validate::missing_baseline(cli.baseline.as_deref(), cli.write_baseline) {
         report_error(format_args!(
             "baseline file '{}' does not exist",
+            path.display()
+        ));
+        return ExitCode::from(3);
+    }
+
+    if let Some(path) = &cli.triage
+        && !path.is_file()
+    {
+        report_error(format_args!(
+            "triage file '{}' does not exist",
             path.display()
         ));
         return ExitCode::from(3);
@@ -256,6 +277,7 @@ fn main() -> ExitCode {
             };
         }
         Some(Command::Rules(args)) => return rules::run(args),
+        Some(Command::Triage(args)) => return triage::run(args),
         None => {}
     }
 
@@ -297,10 +319,16 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
         return Ok(ExitCode::SUCCESS);
     }
 
+    let (triaged, findings) = apply_triage(cli, findings)?;
     let (baselined, findings) = apply_baseline(cli, findings)?;
     let mut tally = Tally::new(files, &findings);
     tally.baselined = baselined.len();
     tally.suppressed = suppressed_total;
+    tally.triaged = triaged.len();
+    if cli.show_triaged && !triaged.is_empty() {
+        let rendered = plut_report::human::render_with(&triaged, color::theme());
+        color::text(format_args!("{rendered}"));
+    }
     emit(
         cli.format.into(),
         files,
@@ -427,6 +455,22 @@ fn write_baseline(cli: &Cli, findings: &[Finding]) -> Result<(), plut_core::Erro
         theme.paint(Role::Muted, false, &path.display().to_string())
     );
     Ok(())
+}
+
+/// Split the findings into the ones covered by the triage file and the ones that are not.
+fn apply_triage(cli: &Cli, findings: Vec<Finding>) -> Result<Baselined, plut_core::Error> {
+    let path = cli
+        .triage
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(triage::DEFAULT));
+    let Some(document) = triage::Triage::load(&path)? else {
+        return Ok((Vec::new(), findings));
+    };
+    let today = triage::today();
+
+    Ok(findings
+        .into_iter()
+        .partition(|finding| document.contains(finding, &today)))
 }
 
 /// Split the findings into the ones covered by the baseline and the ones that are not.

@@ -62,6 +62,8 @@ pub struct Tally {
     pub info: usize,
     /// Findings suppressed by the baseline. Reported, never hidden.
     pub baselined: usize,
+    /// Findings hidden by the triage file.
+    pub triaged: usize,
     /// Findings removed by an inline suppression comment.
     pub suppressed: usize,
 }
@@ -108,8 +110,16 @@ impl Tally {
     #[must_use]
     pub fn summary_line_with(&self, elapsed: Duration, theme: Theme) -> String {
         let findings = self.errors + self.warnings + self.info;
+        let triaged = if self.triaged == 0 {
+            String::new()
+        } else {
+            format!(
+                ", {} triaged",
+                theme.paint(Role::Faint, false, &self.triaged.to_string())
+            )
+        };
         format!(
-            "{} files, {} ({}), {} suppressed, {} baselined, {}",
+            "{} files, {} ({}), {} suppressed, {} baselined{triaged}, {}",
             theme.paint(Role::Strong, true, &self.files.to_string()),
             theme.paint(
                 if findings == 0 {
@@ -167,12 +177,23 @@ mod tests {
             warnings: 2,
             info: 0,
             baselined: 3,
+            triaged: 0,
             suppressed: 4,
         };
         assert_eq!(
             tally.summary_line(Duration::from_millis(41)),
             "12 files, 3 findings (1 error, 2 warnings, 0 info), 4 suppressed, 3 baselined, 41ms"
         );
+    }
+
+    #[test]
+    fn the_summary_names_triaged_findings() {
+        let tally = Tally {
+            files: 1,
+            triaged: 2,
+            ..Tally::default()
+        };
+        assert!(tally.summary_line(Duration::ZERO).contains("2 triaged"));
     }
 
     #[test]
@@ -183,6 +204,7 @@ mod tests {
             warnings: 2,
             info: 0,
             baselined: 3,
+            triaged: 2,
             suppressed: 4,
         };
         let elapsed = Duration::from_millis(41);

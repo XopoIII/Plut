@@ -60,6 +60,7 @@
         "column": { "type": "integer", "minimum": 0 },
         "span": { "$ref": "#/$defs/span" },
         "message": { "type": "string" },
+        "fingerprint": { "type": "string" },
         "cwe": { "type": "integer", "minimum": 1 },
         "help": { "type": "string" },
         "exploit": { "type": "string" },
