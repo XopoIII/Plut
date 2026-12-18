@@ -95,7 +95,9 @@ a missing explicit baseline is a usage error (exit `3`), not a silent no-op.
 `--deny` selects the level that fails the run: `info`, `warning` (default) or `error`.
 `--min-confidence` hides findings below `low`, `medium` or `high`; the default is `low`.
 Exit codes are `0` clean or baselined only, `1` findings at or above the deny level, `2`
-internal error, `3` usage error.
+internal error, `3` usage error. `--exit-zero` always exits `0` after reporting, for the
+first adoption run. `--diff-base REV` keeps only the findings in files changed since a git
+revision.
 
 ## Suppression comments
 

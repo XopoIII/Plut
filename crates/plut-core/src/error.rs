@@ -71,6 +71,19 @@ pub enum Error {
         source: globset::Error,
     },
 
+    /// `git` could not be started.
+    #[error("could not run git: {0}")]
+    Git(std::io::Error),
+
+    /// `git` ran but exited unsuccessfully.
+    #[error("git exited with {code}: {stderr}")]
+    GitFailed {
+        /// The process exit code.
+        code: i32,
+        /// What git wrote to stderr.
+        stderr: String,
+    },
+
     /// `rojo` could not be started.
     #[error("could not run rojo: {0}")]
     Rojo(std::io::Error),

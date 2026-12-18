@@ -3,6 +3,7 @@
 mod analyze;
 mod color;
 mod custom;
+mod diff;
 mod drift;
 mod fix;
 mod init;
@@ -72,6 +73,10 @@ struct OutputArgs {
 #[derive(Debug, Parser)]
 #[command(name = "plut", version, about, long_about = None)]
 #[command(args_conflicts_with_subcommands = true)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a command line is a set of independent flags"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -111,6 +116,14 @@ struct Cli {
     /// Write a baseline from the current findings and exit.
     #[arg(long)]
     write_baseline: bool,
+
+    /// Report only findings in files changed since this git revision.
+    #[arg(long, value_name = "REV")]
+    diff_base: Option<String>,
+
+    /// Exit 0 even when findings are at or above the deny level.
+    #[arg(long)]
+    exit_zero: bool,
 
     /// Never run `rojo sourcemap`; use only what is on disk.
     #[arg(long)]
@@ -296,7 +309,7 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
         started.elapsed(),
     );
 
-    if tally.at_least(cli.deny.into()) > 0 {
+    if !cli.exit_zero && tally.at_least(cli.deny.into()) > 0 {
         Ok(ExitCode::from(1))
     } else {
         Ok(ExitCode::SUCCESS)
@@ -376,6 +389,11 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
         if !report.messages.is_empty() || report.applied > 0 {
             report.print();
         }
+    }
+
+    if let Some(base) = &cli.diff_base {
+        let changed = diff::changed_files(root, base)?;
+        root_findings = diff::filter(root_findings, &changed);
     }
 
     baseline::stabilize(&mut root_findings, root);
