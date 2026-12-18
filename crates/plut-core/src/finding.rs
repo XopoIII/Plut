@@ -101,6 +101,54 @@ impl Span {
     }
 }
 
+/// What one step of a source-to-sink path represents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TraceStepKind {
+    /// Where the client-controlled value entered.
+    #[default]
+    Source,
+    /// A value carried the taint forward.
+    Propagation,
+    /// A check that removed part of the taint.
+    Sanitizer,
+    /// The operation that consumed the value.
+    Sink,
+}
+
+impl TraceStepKind {
+    /// The lowercase name used in JSON.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Source => "source",
+            Self::Propagation => "propagation",
+            Self::Sanitizer => "sanitizer",
+            Self::Sink => "sink",
+        }
+    }
+}
+
+/// One step of the path a client-controlled value took to a sink.
+///
+/// A path can cross files, so every step carries its own path. The line and column are
+/// resolved when the step is built, exactly like a finding's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct TraceStep {
+    /// What this step is.
+    pub kind: TraceStepKind,
+    /// The file the step is in, relative to the project root.
+    pub path: PathBuf,
+    /// 1-based line of `span.start`.
+    pub line: usize,
+    /// 1-based column of `span.start`.
+    pub column: usize,
+    /// The byte range in `path`.
+    pub span: Span,
+    /// What happened, such as `parameter 'price'` or `DataStore.SetAsync`.
+    pub label: String,
+}
+
 /// One report from one rule.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Finding {
@@ -139,6 +187,9 @@ pub struct Finding {
     /// Step-by-step remediation guidance.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remediation: Option<String>,
+    /// The path a client-controlled value took, when the rule can prove one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trace: Vec<TraceStep>,
     /// Machine-applicable edits. Empty means "suggestion only".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<TextEdit>,
@@ -191,4 +242,41 @@ pub fn source_hash(source: &str) -> String {
     }
 
     format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Finding, Span, TraceStep, TraceStepKind};
+
+    fn step() -> TraceStep {
+        TraceStep {
+            kind: TraceStepKind::Sink,
+            path: "src/Shop.server.luau".into(),
+            line: 7,
+            column: 2,
+            span: Span::new(64, 92),
+            label: "DataStore.SetAsync".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_trace_round_trips() {
+        let finding = Finding {
+            rule: "GB110".to_owned(),
+            trace: vec![step()],
+            ..Finding::default()
+        };
+
+        let text = serde_json::to_string(&finding).expect("serialize");
+        let back: Finding = serde_json::from_str(&text).expect("deserialize");
+
+        assert_eq!(back.trace, vec![step()]);
+        assert_eq!(back.trace[0].kind.as_str(), "sink");
+    }
+
+    #[test]
+    fn an_empty_trace_is_not_serialized() {
+        let text = serde_json::to_string(&Finding::default()).expect("serialize");
+        assert!(!text.contains("trace"));
+    }
 }

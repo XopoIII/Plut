@@ -181,6 +181,9 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
             }]),
         );
     }
+    if !finding.trace.is_empty() {
+        result.insert("codeFlows".to_owned(), code_flows(finding));
+    }
 
     let mut properties = serde_json::Map::new();
     properties.insert(
@@ -217,6 +220,35 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
     Value::Object(result)
 }
 
+/// The source-to-sink path as one SARIF code flow.
+fn code_flows(finding: &Finding) -> Value {
+    let locations: Vec<Value> = finding
+        .trace
+        .iter()
+        .enumerate()
+        .map(|(order, step)| {
+            json!({
+                "location": {
+                    "physicalLocation": {
+                        "artifactLocation": { "uri": step.path.to_string_lossy() },
+                        "region": {
+                            "startLine": step.line,
+                            "startColumn": step.column,
+                            "startOffset": step.span.start,
+                            "endOffset": step.span.end,
+                        }
+                    },
+                    "message": { "text": step.label },
+                },
+                "nestingLevel": 0,
+                "executionOrder": order,
+            })
+        })
+        .collect();
+
+    json!([{ "threadFlows": [{ "locations": locations }] }])
+}
+
 const fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => "error",
@@ -227,7 +259,7 @@ const fn level(severity: Severity) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use plut_core::{Confidence, Finding, Severity, Span};
+    use plut_core::{Confidence, Finding, Severity, Span, TraceStep, TraceStepKind};
     use serde_json::Value;
 
     use super::{RuleInfo, render_with_rules};
@@ -289,5 +321,51 @@ mod tests {
         assert_eq!(finding["taxa"][0]["id"], "94");
         assert_eq!(run["taxonomies"][0]["name"], "CWE");
         assert_eq!(run["taxonomies"][0]["taxa"][0]["name"], "CWE-94");
+    }
+
+    #[test]
+    fn a_trace_becomes_a_code_flow() {
+        let finding = Finding {
+            rule: "GB110".to_owned(),
+            path: "Shop.server.luau".into(),
+            line: 7,
+            column: 2,
+            span: Span::new(50, 60),
+            message: "a number reaches DataStore".to_owned(),
+            trace: vec![
+                TraceStep {
+                    kind: TraceStepKind::Source,
+                    path: "Shop.server.luau".into(),
+                    line: 3,
+                    column: 2,
+                    span: Span::new(10, 20),
+                    label: "parameter 'amount'".to_owned(),
+                },
+                TraceStep {
+                    kind: TraceStepKind::Sink,
+                    path: "Shop.server.luau".into(),
+                    line: 7,
+                    column: 2,
+                    span: Span::new(50, 60),
+                    label: "DataStore.SetAsync".to_owned(),
+                },
+            ],
+            ..Default::default()
+        };
+
+        let text = render_with_rules(&[finding], &[]).expect("sarif");
+        let document: Value = serde_json::from_str(&text).expect("json");
+        let locations =
+            &document["runs"][0]["results"][0]["codeFlows"][0]["threadFlows"][0]["locations"];
+
+        assert_eq!(
+            locations[0]["location"]["message"]["text"],
+            "parameter 'amount'"
+        );
+        assert_eq!(locations[1]["executionOrder"].as_u64(), Some(1));
+        assert_eq!(
+            locations[1]["location"]["physicalLocation"]["region"]["startLine"].as_u64(),
+            Some(7)
+        );
     }
 }

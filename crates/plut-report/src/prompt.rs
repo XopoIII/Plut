@@ -45,6 +45,20 @@ fn write_finding(out: &mut String, finding: &Finding) {
         finding.confidence.as_str()
     );
 
+    if !finding.trace.is_empty() {
+        let _ = writeln!(out, "- Dataflow:");
+        for (index, step) in finding.trace.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "  {}. {} at `{}:{}:{}`",
+                index + 1,
+                step.label,
+                step.path.to_string_lossy(),
+                step.line,
+                step.column
+            );
+        }
+    }
     if let Some(exploit) = &finding.exploit {
         let _ = writeln!(out, "- Why it matters: {exploit}");
     }
@@ -92,7 +106,7 @@ fn fence(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use plut_core::{Finding, FixSafety, Severity, Span, TextEdit};
+    use plut_core::{Finding, FixSafety, Severity, Span, TextEdit, TraceStep, TraceStepKind};
 
     use super::render;
 
@@ -150,5 +164,33 @@ mod tests {
 
         let prompt = render(&[finding]);
         assert!(prompt.contains("No automatic edit"));
+    }
+
+    #[test]
+    fn a_trace_becomes_a_numbered_path() {
+        let mut finding = finding();
+        finding.trace = vec![
+            TraceStep {
+                kind: TraceStepKind::Source,
+                path: "src/Shop.server.luau".into(),
+                line: 8,
+                column: 20,
+                span: Span::new(40, 50),
+                label: "parameter 'price'".to_owned(),
+            },
+            TraceStep {
+                kind: TraceStepKind::Sink,
+                path: "src/Shop.server.luau".into(),
+                line: 12,
+                column: 5,
+                span: Span::new(64, 80),
+                label: "DataStore.SetAsync".to_owned(),
+            },
+        ];
+
+        let prompt = render(&[finding]);
+        assert!(prompt.contains("- Dataflow:"));
+        assert!(prompt.contains("1. parameter 'price' at `src/Shop.server.luau:8:20`"));
+        assert!(prompt.contains("2. DataStore.SetAsync at `src/Shop.server.luau:12:5`"));
     }
 }

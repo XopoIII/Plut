@@ -19,7 +19,8 @@ pub use config::{
 };
 pub use error::Error;
 pub use finding::{
-    Confidence, Finding, FixSafety, Namespace, Severity, Span, TextEdit, source_hash,
+    Confidence, Finding, FixSafety, Namespace, Severity, Span, TextEdit, TraceStep, TraceStepKind,
+    source_hash,
 };
 pub use generated::is_generated;
 pub use project::{Alias, Dependency, FileKind, ModelSource, Project, SourceFile};
