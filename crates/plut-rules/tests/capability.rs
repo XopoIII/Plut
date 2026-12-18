@@ -25,8 +25,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use plut_core::{FileKind, RunContext, SourceFile};
-use plut_rules::{FileCtx, registry};
+use plut_core::{FileKind, ModelSource, Project, RunContext, SourceFile};
+use plut_rules::{FileCtx, gb110, gb118, gb119, registry};
 use plut_syntax::ParsedFile;
 
 struct Case {
@@ -35,6 +35,7 @@ struct Case {
     rule: String,
     expect: usize,
     known: bool,
+    project: bool,
     source: String,
 }
 
@@ -60,10 +61,11 @@ fn collect(directory: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn header(source: &str, path: &Path) -> (String, usize, bool) {
+fn header(source: &str, path: &Path) -> (String, usize, bool, bool) {
     let mut rule = None;
     let mut expect = None;
     let mut known = false;
+    let mut project = false;
 
     for line in source.lines().take(6) {
         if let Some(rest) = line.strip_prefix("-- rule:") {
@@ -72,12 +74,14 @@ fn header(source: &str, path: &Path) -> (String, usize, bool) {
             expect = rest.trim().parse::<usize>().ok();
         } else if let Some(rest) = line.strip_prefix("-- known:") {
             known = rest.trim() == "true";
+        } else if let Some(rest) = line.strip_prefix("-- project:") {
+            project = rest.trim() == "true";
         }
     }
 
     let rule = rule.unwrap_or_else(|| panic!("{}: missing `-- rule:`", path.display()));
     let expect = expect.unwrap_or_else(|| panic!("{}: missing `-- expect:`", path.display()));
-    (rule, expect, known)
+    (rule, expect, known, project)
 }
 
 fn load(root: &Path) -> Vec<Case> {
@@ -88,7 +92,7 @@ fn load(root: &Path) -> Vec<Case> {
         .into_iter()
         .map(|path| {
             let source = fs::read_to_string(&path).expect("a capability case is readable");
-            let (rule, expect, known) = header(&source, &path);
+            let (rule, expect, known, project) = header(&source, &path);
             let relative = path.strip_prefix(root).expect("a case is under the root");
             let construct = relative
                 .components()
@@ -102,6 +106,7 @@ fn load(root: &Path) -> Vec<Case> {
                 rule,
                 expect,
                 known,
+                project,
                 source,
             }
         })
@@ -128,6 +133,30 @@ fn run(case: &Case) -> usize {
         class_name: "Script".to_owned(),
         run_context: RunContext::Server,
     };
+    if case.project {
+        let project = Project {
+            root: Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/capabilities"),
+            files: vec![file.clone()],
+            generated: 0,
+            dependencies: Vec::new(),
+            aliases: Vec::new(),
+            model: ModelSource::Suffixes,
+            notes: Vec::new(),
+        };
+        let sources = vec![(file, parsed.lexed())];
+        // A project pass reads the switch map, so an opt-in rule needs to be on.
+        let switches = BTreeMap::from([(case.rule.clone(), "on".to_owned())]);
+        return match case.rule.as_str() {
+            "GB110" => gb110::check_project(&project, &sources, &switches).len(),
+            "GB118" => gb118::check_project(&project, &sources, &switches).len(),
+            "GB119" => gb119::check_project(&project, &sources, &switches).len(),
+            other => panic!(
+                "{}: project case for unsupported rule {other}",
+                case.path.display()
+            ),
+        };
+    }
+
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
