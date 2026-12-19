@@ -526,5 +526,17 @@ fn emit(
         plut_report::Format::Prompt => {
             print!("{}", plut_report::prompt::render(findings));
         }
+        plut_report::Format::GitLab => {
+            print!("{}", plut_report::gitlab::render(findings));
+        }
+        plut_report::Format::CodeClimate => {
+            print!("{}", plut_report::codeclimate::render(findings));
+        }
+        plut_report::Format::Junit => {
+            print!("{}", plut_report::junit::render(findings));
+        }
+        plut_report::Format::SonarQube => {
+            print!("{}", plut_report::sonarqube::render(findings));
+        }
     }
 }

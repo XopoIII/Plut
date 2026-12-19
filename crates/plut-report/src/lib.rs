@@ -3,12 +3,16 @@
 
 pub mod badge;
 pub mod baseline;
+pub mod codeclimate;
+pub mod gitlab;
 pub mod human;
 pub mod json;
+pub mod junit;
 pub mod markdown;
 pub mod precision;
 pub mod prompt;
 pub mod sarif;
+pub mod sonarqube;
 pub mod style;
 
 use std::time::Duration;
@@ -32,6 +36,14 @@ pub enum Format {
     Badge,
     /// A Markdown prompt for a coding agent.
     Prompt,
+    /// A `GitLab` SAST report.
+    GitLab,
+    /// `Code Climate` issues.
+    CodeClimate,
+    /// `JUnit` XML.
+    Junit,
+    /// `SonarQube` generic issues.
+    SonarQube,
 }
 
 impl Format {
@@ -45,8 +57,26 @@ impl Format {
             Self::Markdown => "markdown",
             Self::Badge => "badge",
             Self::Prompt => "prompt",
+            Self::GitLab => "gitlab",
+            Self::CodeClimate => "codeclimate",
+            Self::Junit => "junit",
+            Self::SonarQube => "sonarqube",
         }
     }
+}
+
+/// The stable key shared by the machine formats: the context hash when the baseline
+/// computed one, otherwise rule, path and line.
+#[must_use]
+pub fn fingerprint(finding: &Finding) -> String {
+    finding.context_hash.clone().unwrap_or_else(|| {
+        format!(
+            "{}:{}:{}",
+            finding.rule,
+            finding.path.display(),
+            finding.line
+        )
+    })
 }
 
 /// Counts for the summary line.

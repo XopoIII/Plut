@@ -184,6 +184,9 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
     if !finding.trace.is_empty() {
         result.insert("codeFlows".to_owned(), code_flows(finding));
     }
+    if !finding.edits.is_empty() {
+        result.insert("fixes".to_owned(), fixes(finding));
+    }
 
     let mut properties = serde_json::Map::new();
     properties.insert(
@@ -249,6 +252,36 @@ fn code_flows(finding: &Finding) -> Value {
     json!([{ "threadFlows": [{ "locations": locations }] }])
 }
 
+/// The machine-applicable edits as one SARIF fix per finding.
+fn fixes(finding: &Finding) -> Value {
+    let replacements: Vec<Value> = finding
+        .edits
+        .iter()
+        .map(|edit| {
+            json!({
+                "deletedRegion": {
+                    "byteOffset": edit.start,
+                    "byteLength": edit.end.saturating_sub(edit.start),
+                },
+                "insertedContent": { "text": edit.replacement },
+            })
+        })
+        .collect();
+
+    json!([{
+        "description": {
+            "text": finding
+                .help
+                .clone()
+                .unwrap_or_else(|| "Apply the suggested edit".to_owned())
+        },
+        "artifactChanges": [{
+            "artifactLocation": { "uri": finding.path.to_string_lossy() },
+            "replacements": replacements,
+        }],
+    }])
+}
+
 const fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => "error",
@@ -259,7 +292,7 @@ const fn level(severity: Severity) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use plut_core::{Confidence, Finding, Severity, Span, TraceStep, TraceStepKind};
+    use plut_core::{Confidence, Finding, Severity, Span, TextEdit, TraceStep, TraceStepKind};
     use serde_json::Value;
 
     use super::{RuleInfo, render_with_rules};
@@ -367,5 +400,34 @@ mod tests {
             locations[1]["location"]["physicalLocation"]["region"]["startLine"].as_u64(),
             Some(7)
         );
+    }
+
+    #[test]
+    fn an_edit_becomes_a_fix() {
+        let finding = Finding {
+            rule: "GB201".to_owned(),
+            path: "Admin.server.luau".into(),
+            edits: vec![TextEdit {
+                start: 10,
+                end: 20,
+                replacement: "loadstring = nil".to_owned(),
+            }],
+            ..Default::default()
+        };
+
+        let text = render_with_rules(&[finding], &[]).expect("sarif");
+        let document: Value = serde_json::from_str(&text).expect("json");
+        let replacement =
+            &document["runs"][0]["results"][0]["fixes"][0]["artifactChanges"][0]["replacements"][0];
+
+        assert_eq!(
+            replacement["deletedRegion"]["byteOffset"].as_u64(),
+            Some(10)
+        );
+        assert_eq!(
+            replacement["deletedRegion"]["byteLength"].as_u64(),
+            Some(10)
+        );
+        assert_eq!(replacement["insertedContent"]["text"], "loadstring = nil");
     }
 }

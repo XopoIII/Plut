@@ -70,6 +70,18 @@ source-to-sink path when one is known, exploit scenario, remediation and any
 machine-applicable edit as a fenced Luau snippet. Nothing is applied: the agent, or a
 person, reviews the edits.
 
+## CI formats
+
+```sh
+plut --format gitlab       # GitLab SAST report
+plut --format codeclimate  # Code Climate issues, for GitLab Code Quality
+plut --format junit        # JUnit XML, one failing case per finding
+plut --format sonarqube    # SonarQube generic issues
+```
+
+Each carries the rule, severity, path, line and the finding fingerprint, so a CI
+dashboard keeps the same issue attached across edits.
+
 ## SVG badge
 
 ```sh

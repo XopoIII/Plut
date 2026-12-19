@@ -79,6 +79,10 @@ pub enum OutputFormat {
     Markdown,
     Badge,
     Prompt,
+    Gitlab,
+    Codeclimate,
+    Junit,
+    Sonarqube,
 }
 
 impl From<OutputFormat> for plut_report::Format {
@@ -90,6 +94,10 @@ impl From<OutputFormat> for plut_report::Format {
             OutputFormat::Markdown => Self::Markdown,
             OutputFormat::Badge => Self::Badge,
             OutputFormat::Prompt => Self::Prompt,
+            OutputFormat::Gitlab => Self::GitLab,
+            OutputFormat::Codeclimate => Self::CodeClimate,
+            OutputFormat::Junit => Self::Junit,
+            OutputFormat::Sonarqube => Self::SonarQube,
         }
     }
 }
