@@ -24,6 +24,8 @@ targets = "auto"
 exclude = ["**/third_party/**"]
 # Set to false to analyze the built-in exclusions as ordinary source.
 exclude_defaults = false
+# Cache the per-file analysis under .plut/cache. --no-cache disables it for one run.
+cache = true
 
 [custom]
 # Luau rules executed by luneblox.

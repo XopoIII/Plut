@@ -1,6 +1,7 @@
 //! The `plut` command line.
 
 mod analyze;
+mod cache;
 mod color;
 mod custom;
 mod diff;
@@ -137,6 +138,10 @@ struct Cli {
     /// Never run `rojo sourcemap`; use only what is on disk.
     #[arg(long)]
     no_generate: bool,
+
+    /// Do not read or write the per-file analysis cache.
+    #[arg(long)]
+    no_cache: bool,
 
     /// Do not run custom rules from the project's rule directories.
     #[arg(long)]
@@ -378,6 +383,9 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
     }
     if let Some(contexts) = cli.contexts {
         config.project.contexts = contexts.into();
+    }
+    if cli.no_cache {
+        config.run.cache = false;
     }
     let project = Project::load(root, &config, cli.sourcemap.as_deref(), !cli.no_generate)?;
 

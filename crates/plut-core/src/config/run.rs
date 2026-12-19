@@ -37,6 +37,9 @@ pub struct RunConfig {
     /// Whether the built-in excludes still apply. `true` by default; set it to `false`
     /// to analyze tests, packages and examples as ordinary source.
     pub exclude_defaults: bool,
+    /// Whether the per-file analysis is cached under `.plut/cache`. `true` by default;
+    /// `--no-cache` turns it off for one run.
+    pub cache: bool,
 }
 
 impl Default for RunConfig {
@@ -47,6 +50,7 @@ impl Default for RunConfig {
                 .map(|pattern| (*pattern).to_owned())
                 .collect(),
             exclude_defaults: true,
+            cache: true,
         }
     }
 }
@@ -57,6 +61,7 @@ impl Default for RunConfig {
 struct RawRunConfig {
     exclude: Vec<String>,
     exclude_defaults: bool,
+    cache: bool,
 }
 
 impl Default for RawRunConfig {
@@ -64,6 +69,7 @@ impl Default for RawRunConfig {
         Self {
             exclude: Vec::new(),
             exclude_defaults: true,
+            cache: true,
         }
     }
 }
@@ -83,6 +89,7 @@ impl<'de> Deserialize<'de> for RunConfig {
         Ok(Self {
             exclude,
             exclude_defaults: raw.exclude_defaults,
+            cache: raw.cache,
         })
     }
 }

@@ -39,6 +39,13 @@ pub(crate) fn project(
             || plut_rules::gb119::enabled(switches)
             || plut_rules::gb120::enabled(switches));
 
+    let cache = config.run.cache.then(|| {
+        crate::cache::Cache::new(
+            &project.root,
+            cache_key(rules, switches, targets, config, &project.dependencies),
+        )
+    });
+
     // Files are independent and the rules are `Sync`, so the per-file work runs in
     // parallel. An indexed parallel iterator keeps the results in file order, and the
     // merge below is the same sequential merge as before.
@@ -54,6 +61,7 @@ pub(crate) fn project(
                 &config.semantics,
                 targets,
                 collect_modules,
+                cache.as_ref(),
             )
         })
         .collect();
@@ -200,6 +208,23 @@ fn taint_model(
     plut_rules::gb120::check_project(project, modules, switches, &config.taint)
 }
 
+/// The cache key: every input that can change a per-file finding.
+fn cache_key(
+    rules: &[&dyn plut_rules::Rule],
+    switches: &BTreeMap<String, String>,
+    targets: TargetMask,
+    config: &Config,
+    dependencies: &[plut_core::Dependency],
+) -> String {
+    let ids: Vec<&str> = rules.iter().map(|rule| rule.meta().id).collect();
+    source_hash(&format!(
+        "{ids:?}|{switches:?}|{:?}|{:?}|{:?}|{dependencies:?}",
+        targets.targets(),
+        config.semantics,
+        config.rule
+    ))
+}
+
 /// What one file produced, so the parallel pass can merge in file order.
 struct FileOutcome {
     findings: Vec<Finding>,
@@ -207,6 +232,10 @@ struct FileOutcome {
     hash: Option<(std::path::PathBuf, String)>,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one file needs the project, the rules, the run switches and the cache"
+)]
 fn analyze_file(
     file: &SourceFile,
     project: &Project,
@@ -215,6 +244,7 @@ fn analyze_file(
     semantics: &plut_core::SemanticsConfig,
     targets: TargetMask,
     collect_modules: bool,
+    cache: Option<&crate::cache::Cache>,
 ) -> FileOutcome {
     let source = match fs::read_to_string(&file.path) {
         Ok(source) => source,
@@ -226,6 +256,24 @@ fn analyze_file(
             };
         }
     };
+    let source_digest = source_hash(&source);
+
+    if let Some(cache) = cache
+        && let Some(findings) = cache.get(&file.relative, &source_digest)
+    {
+        // A project rule still needs the parsed module, so a cached file is re-parsed
+        // for that purpose only; its rules are not run again.
+        let modules = if collect_modules {
+            ParsedFile::parse(&source).map_or_default(|parsed| vec![(file.clone(), parsed.lexed())])
+        } else {
+            Vec::new()
+        };
+        return FileOutcome {
+            findings,
+            modules,
+            hash: Some((file.relative.clone(), source_digest)),
+        };
+    }
 
     let mut findings = Vec::new();
     let mut modules = Vec::new();
@@ -246,10 +294,14 @@ fn analyze_file(
         ),
     }
 
+    if let Some(cache) = cache {
+        cache.put(&file.relative, &source_digest, &findings);
+    }
+
     FileOutcome {
         findings,
         modules,
-        hash: Some((file.relative.clone(), source_hash(&source))),
+        hash: Some((file.relative.clone(), source_digest)),
     }
 }
 
