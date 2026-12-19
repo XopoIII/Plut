@@ -47,6 +47,8 @@ pub fn is_modeled_sink_with(call: &FunctionCall, extra: &[String]) -> bool {
             | "RequestAsync"
             | "TakeDamage"
             | "Kick"
+            | "BanAsync"
+            | "UnbanAsync"
             | "SetAttribute"
             | "MoveTo"
             | "PivotTo"

@@ -56,6 +56,8 @@ const PRIVILEGED: &[&str] = &[
     "IncrementAsync",
     "RemoveAsync",
     "Kick",
+    "BanAsync",
+    "UnbanAsync",
     "Teleport",
     "TeleportAsync",
     "PromptPurchase",

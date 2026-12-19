@@ -270,6 +270,18 @@ fn fires_on_a_privileged_call() {
 }
 
 #[test]
+fn fires_on_a_ban_call() {
+    assert_eq!(
+        findings(
+            "Remote.OnServerEvent:Connect(function(player, target, reason)\n\
+             \tPlayers:BanAsync({ UserIds = { target }, Reason = reason })\n\
+             end)"
+        ),
+        1
+    );
+}
+
+#[test]
 fn ignores_a_read_only_handler() {
     assert_eq!(
         findings(
