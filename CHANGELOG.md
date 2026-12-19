@@ -1,5 +1,39 @@
 # Changelog
 
+## v2.20.0 - 2026-12-19
+
+### Added
+
+- `GB120` reports a client-controlled value that reaches a call the project declared
+  in `[taint]`. A selector is `Name`, `Name:param:N` (one-based) or `Name:return`, and
+  `[taint]` has `sinks` and `sanitizers`. `plut trace --models` prints the effective
+  model, and an invalid selector fails at load instead of being ignored.
+- A finding can carry its source-to-sink `trace`. The human output shows a compact
+  path, JSON exports it, SARIF emits it as `codeFlows`, and the agent prompt lists it.
+- `--diff-base REV` keeps only the findings in files changed since a git revision,
+  including untracked files; `--exit-zero` reports without failing the run.
+- `plut triage` records a reviewed decision per finding fingerprint (`accepted-risk`
+  or `false-positive`) with a reason, an owner and an expiry. An expired entry stops
+  hiding its finding. JSON findings carry the `fingerprint` the file is keyed by.
+- `--format gitlab`, `codeclimate`, `junit` and `sonarqube`. SARIF carries the
+  machine-applicable edits as `fixes`.
+- `plut lsp` answers hover (rule, severity and the documentation link) and code
+  actions (the attached edits, labelled `safe`, `migration` or `review`).
+- `--no-custom-rules` skips project rule code for a checkout you do not trust, and
+  `--no-cache` disables the per-file cache.
+- A rule-pack guide and an example pack under `examples/rule-pack/`.
+
+### Changed
+
+- The per-file analysis runs in parallel and is cached under `.plut/cache`, keyed by
+  the Plut version, the enabled rules, the effective configuration and the source
+  bytes. On the maintainer's projects the scan is about twice as fast.
+
+### Fixed
+
+- The statement after a numeric or generic `for` was unreachable in the control-flow
+  graph, so a loop's effect never reached the code after it.
+
 ## v2.19.0 - 2026-12-16
 
 ### Added
