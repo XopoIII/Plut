@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.21.0 - 2026-12-19
+
+### Added
+
+- `GB101` treats `Players:BanAsync` and `Players:UnbanAsync` as authoritative calls, so a
+  client-controlled ban target or reason is reported. `plut trace` counts them as modeled
+  sinks too.
+
 ## v2.20.0 - 2026-12-19
 
 ### Added

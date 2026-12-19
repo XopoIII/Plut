@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: XopoIII/Plut@v2.20.0
+      - uses: XopoIII/Plut@v2.21.0
         with:
           path: .
           args: --format sarif
@@ -47,7 +47,7 @@ project can turn the gate on without a baseline file:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: XopoIII/Plut@v2.20.0
+      - uses: XopoIII/Plut@v2.21.0
         with:
           path: .
           args: --diff-base ${{ github.event.pull_request.base.sha }} --format sarif
@@ -67,5 +67,5 @@ up on the workflow run page.
 
 ```yaml
       - run: rokit install
-      - uses: XopoIII/Plut@v2.20.0
+      - uses: XopoIII/Plut@v2.21.0
 ```
