@@ -28,6 +28,7 @@ plut-rules.workspace = true
 plut-syntax.workspace = true
 plut-taint.workspace = true
 globset.workspace = true
+rayon.workspace = true
 rbx_binary = "3.0.1"
 rbx_dom_weak = "4.2.0"
 rbx_xml = "3.0.1"

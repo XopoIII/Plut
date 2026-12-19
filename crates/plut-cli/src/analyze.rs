@@ -10,6 +10,7 @@ use plut_core::{
 };
 use plut_rules::{FileCtx, TargetMask};
 use plut_syntax::{LexedFile, ParsedFile};
+use rayon::prelude::*;
 
 /// Analyze every file in the project.
 #[must_use]
@@ -38,31 +39,30 @@ pub(crate) fn project(
             || plut_rules::gb119::enabled(switches)
             || plut_rules::gb120::enabled(switches));
 
-    for file in &project.files {
-        let source = match fs::read_to_string(&file.path) {
-            Ok(source) => source,
-            Err(error) => {
-                findings.push(unreadable(&file.relative, &error));
-                continue;
-            }
-        };
-        hashes.insert(file.relative.clone(), source_hash(&source));
+    // Files are independent and the rules are `Sync`, so the per-file work runs in
+    // parallel. An indexed parallel iterator keeps the results in file order, and the
+    // merge below is the same sequential merge as before.
+    let outcomes: Vec<FileOutcome> = project
+        .files
+        .par_iter()
+        .map(|file| {
+            analyze_file(
+                file,
+                project,
+                rules,
+                switches,
+                &config.semantics,
+                targets,
+                collect_modules,
+            )
+        })
+        .collect();
 
-        match file.kind {
-            FileKind::Blink if !targets.intersects(TargetMask::ROBLOX) => {}
-            FileKind::Blink => findings.extend(blink(file, &source, switches)),
-            FileKind::Luau => luau(
-                LuauInput {
-                    file,
-                    source: &source,
-                    project,
-                    rules,
-                    semantics: &config.semantics,
-                    collect_modules,
-                },
-                &mut findings,
-                &mut modules,
-            ),
+    for outcome in outcomes {
+        findings.extend(outcome.findings);
+        modules.extend(outcome.modules);
+        if let Some((path, hash)) = outcome.hash {
+            hashes.insert(path, hash);
         }
     }
 
@@ -198,6 +198,59 @@ fn taint_model(
         return Vec::new();
     }
     plut_rules::gb120::check_project(project, modules, switches, &config.taint)
+}
+
+/// What one file produced, so the parallel pass can merge in file order.
+struct FileOutcome {
+    findings: Vec<Finding>,
+    modules: Vec<(SourceFile, LexedFile)>,
+    hash: Option<(std::path::PathBuf, String)>,
+}
+
+fn analyze_file(
+    file: &SourceFile,
+    project: &Project,
+    rules: &[&dyn plut_rules::Rule],
+    switches: &BTreeMap<String, String>,
+    semantics: &plut_core::SemanticsConfig,
+    targets: TargetMask,
+    collect_modules: bool,
+) -> FileOutcome {
+    let source = match fs::read_to_string(&file.path) {
+        Ok(source) => source,
+        Err(error) => {
+            return FileOutcome {
+                findings: vec![unreadable(&file.relative, &error)],
+                modules: Vec::new(),
+                hash: None,
+            };
+        }
+    };
+
+    let mut findings = Vec::new();
+    let mut modules = Vec::new();
+    match file.kind {
+        FileKind::Blink if !targets.intersects(TargetMask::ROBLOX) => {}
+        FileKind::Blink => findings.extend(blink(file, &source, switches)),
+        FileKind::Luau => luau(
+            LuauInput {
+                file,
+                source: &source,
+                project,
+                rules,
+                semantics,
+                collect_modules,
+            },
+            &mut findings,
+            &mut modules,
+        ),
+    }
+
+    FileOutcome {
+        findings,
+        modules,
+        hash: Some((file.relative.clone(), source_hash(&source))),
+    }
 }
 
 /// The immutable inputs for one Luau file.
