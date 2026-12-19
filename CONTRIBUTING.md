@@ -2,6 +2,18 @@
 
 Plut is small enough that the process is one paragraph.
 
+## Hooks
+
+Run this once per clone:
+
+```sh
+lefthook install
+```
+
+The pre-commit hook runs the same static checks as CI: fmt, clippy, the 500-line
+limit, English-only, cargo-deny and cargo-machete. The pre-push hook runs the tests
+and the doc tests. A red hook is a red CI, found before the push.
+
 ## Before a pull request
 
 ```sh

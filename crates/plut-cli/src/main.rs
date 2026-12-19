@@ -12,6 +12,7 @@ mod lsp;
 mod mcp;
 mod metrics;
 mod options;
+mod output;
 mod place;
 mod precision;
 mod project_cli;
@@ -26,9 +27,9 @@ mod triage;
 mod validate;
 mod virtual_project;
 
-use color::{outln, report_error, report_note};
+use color::{report_error, report_note};
 use options::{ConfidenceLevel, ContextsLevel, Level, ModelLevel, OutputFormat, TargetLevel};
-use rules_cli::{rule_infos, rules_info};
+use rules_cli::rules_info;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -36,7 +37,6 @@ use switches::switches_selected;
 
 use clap::{Args, Parser, Subcommand};
 use plut_core::{Config, Finding, ModelSource, Project};
-use plut_report::style::Role;
 use plut_report::{Tally, baseline};
 
 /// Fix mode: show edits, apply them, or allow migrations.
@@ -324,12 +324,12 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     findings.sort_by(compare_findings);
 
     if cli.write_baseline {
-        write_baseline(cli, &findings)?;
+        output::write_baseline(cli.baseline.as_ref(), &findings)?;
         return Ok(ExitCode::SUCCESS);
     }
 
-    let (triaged, findings) = apply_triage(cli, findings)?;
-    let (baselined, findings) = apply_baseline(cli, findings)?;
+    let (triaged, findings) = output::apply_triage(cli.triage.as_ref(), findings)?;
+    let (baselined, findings) = output::apply_baseline(cli.baseline.as_ref(), findings)?;
     let mut tally = Tally::new(files, &findings);
     tally.baselined = baselined.len();
     tally.suppressed = suppressed_total;
@@ -338,7 +338,7 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
         let rendered = plut_report::human::render_with(&triaged, color::theme());
         color::text(format_args!("{rendered}"));
     }
-    emit(
+    output::emit(
         cli.format.into(),
         files,
         &findings,
@@ -355,9 +355,6 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
 
 /// Findings plus the file count and the suppressed count.
 type RootReport = (Vec<Finding>, usize, usize);
-
-/// Findings covered by the baseline, and findings that are not.
-type Baselined = (Vec<Finding>, Vec<Finding>);
 
 /// Analyze every root, returning the findings, the file count and the suppressed count.
 fn analyze_roots(cli: &Cli, roots: &[PathBuf]) -> Result<RootReport, plut_core::Error> {
@@ -447,110 +444,4 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         .cmp(&right.path)
         .then(left.span.start.cmp(&right.span.start))
         .then(left.line.cmp(&right.line))
-}
-
-/// Write the current findings as the new baseline.
-fn write_baseline(cli: &Cli, findings: &[Finding]) -> Result<(), plut_core::Error> {
-    let path = cli
-        .baseline
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("plut-baseline.json"));
-    let document = baseline::Baseline::from_findings(findings);
-    document
-        .write(&path)
-        .map_err(|source| plut_core::Error::Write {
-            path: path.clone(),
-            source,
-        })?;
-    let theme = color::theme();
-    outln!(
-        "wrote {} findings to {}",
-        theme.paint(Role::Strong, true, &findings.len().to_string()),
-        theme.paint(Role::Muted, false, &path.display().to_string())
-    );
-    Ok(())
-}
-
-/// Split the findings into the ones covered by the triage file and the ones that are not.
-fn apply_triage(cli: &Cli, findings: Vec<Finding>) -> Result<Baselined, plut_core::Error> {
-    let path = cli
-        .triage
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(triage::DEFAULT));
-    let Some(document) = triage::Triage::load(&path)? else {
-        return Ok((Vec::new(), findings));
-    };
-    let today = triage::today();
-
-    Ok(findings
-        .into_iter()
-        .partition(|finding| document.contains(finding, &today)))
-}
-
-/// Split the findings into the ones covered by the baseline and the ones that are not.
-fn apply_baseline(cli: &Cli, findings: Vec<Finding>) -> Result<Baselined, plut_core::Error> {
-    let path = cli
-        .baseline
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("plut-baseline.json"));
-    let frozen = baseline::Baseline::load(&path).map_err(|source| plut_core::Error::Read {
-        path: path.clone(),
-        source,
-    })?;
-
-    Ok(findings.into_iter().partition(|finding| {
-        frozen
-            .as_ref()
-            .is_some_and(|baseline| baseline.contains(finding))
-    }))
-}
-
-fn emit(
-    format: plut_report::Format,
-    files: usize,
-    findings: &[Finding],
-    tally: &Tally,
-    elapsed: std::time::Duration,
-) {
-    match format {
-        plut_report::Format::Human => {
-            let theme = color::theme();
-            let rendered = plut_report::human::render_with(findings, theme);
-            if !rendered.is_empty() {
-                color::text(format_args!("{rendered}"));
-            }
-            outln!("{}", tally.summary_line_with(elapsed, theme));
-        }
-        plut_report::Format::Json => {
-            if let Ok(text) = plut_report::json::render(files, findings) {
-                println!("{text}");
-            }
-        }
-        plut_report::Format::Sarif => {
-            if let Ok(text) = plut_report::sarif::render_with_rules(findings, &rule_infos()) {
-                println!("{text}");
-            }
-        }
-        plut_report::Format::Markdown => {
-            print!("{}", plut_report::markdown::render(findings));
-        }
-        plut_report::Format::Badge => {
-            print!("{}", plut_report::badge::render(findings));
-        }
-        plut_report::Format::Prompt => {
-            print!("{}", plut_report::prompt::render(findings));
-        }
-        plut_report::Format::GitLab => {
-            print!("{}", plut_report::gitlab::render(findings));
-        }
-        plut_report::Format::CodeClimate => {
-            print!("{}", plut_report::codeclimate::render(findings));
-        }
-        plut_report::Format::Junit => {
-            print!("{}", plut_report::junit::render(findings));
-        }
-        plut_report::Format::SonarQube => {
-            print!("{}", plut_report::sonarqube::render(findings));
-        }
-    }
 }

@@ -37,7 +37,7 @@ fn initialize_advertises_push_diagnostics() {
 fn an_offset_counts_utf16_units() {
     let source = "local s = \"\u{1F600}\"; print(1)\n";
     let print = source.find("print").expect("print");
-    assert_eq!(super::offset_at(source, 0, 16), print);
+    assert_eq!(super::features::offset_at(source, 0, 16), print);
 }
 
 #[test]

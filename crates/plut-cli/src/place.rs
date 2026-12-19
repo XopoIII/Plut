@@ -131,7 +131,7 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
 
     let files = place.project.files.len();
     let tally = Tally::new(files, &findings);
-    crate::emit(
+    crate::output::emit(
         args.format.into(),
         files,
         &findings,

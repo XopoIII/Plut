@@ -151,7 +151,7 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
             println!("{text}");
         }
     } else {
-        crate::emit(
+        crate::output::emit(
             args.format.into(),
             files,
             &findings,
