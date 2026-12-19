@@ -13,6 +13,20 @@ cargo deny check
 
 All four must be clean. The tree is at zero warnings and stays there.
 
+## Deeper checks
+
+The two expensive checks run on demand, not on every pull request:
+
+```sh
+cargo install cargo-fuzz
+cargo fuzz run parse            # the parser must not panic on arbitrary input
+
+cargo install cargo-mutants
+cargo mutants -p plut-taint     # a surviving mutant is a missing test
+```
+
+Property tests live in `crates/plut-core/tests/properties.rs` and run with the normal suite.
+
 ## Sign-off
 
 Every commit carries a Developer Certificate of Origin sign-off. There is no CLA.
