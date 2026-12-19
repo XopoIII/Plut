@@ -28,7 +28,49 @@ fn initialize_advertises_push_diagnostics() {
     let result = super::initialize_result();
     assert_eq!(result["capabilities"]["textDocumentSync"], 1);
     assert!(result["capabilities"].get("diagnosticProvider").is_none());
+    assert_eq!(result["capabilities"]["hoverProvider"], true);
+    assert_eq!(result["capabilities"]["codeActionProvider"], true);
     assert_eq!(result["serverInfo"]["name"], "plut");
+}
+
+#[test]
+fn an_offset_counts_utf16_units() {
+    let source = "local s = \"\u{1F600}\"; print(1)\n";
+    let print = source.find("print").expect("print");
+    assert_eq!(super::offset_at(source, 0, 16), print);
+}
+
+#[test]
+fn hover_explains_a_finding() {
+    let document = super::Document {
+        uri: "file:///tmp/Shop.server.luau".to_owned(),
+        path: std::path::PathBuf::from("/tmp/Shop.server.luau"),
+        text: "Remote.OnServerEvent:Connect(function(player, amount)\n\
+               \tplayer.leaderstats.Coins.Value += amount\n\
+               end)"
+            .to_owned(),
+    };
+    let diagnostic = document
+        .diagnostics()
+        .into_iter()
+        .find(|item| item["code"] == "GB101")
+        .expect("a GB101 finding");
+    let position = diagnostic["range"]["start"].clone();
+
+    let mut documents = std::collections::BTreeMap::new();
+    documents.insert(document.uri.clone(), document);
+    let request = serde_json::json!({
+        "params": {
+            "textDocument": { "uri": "file:///tmp/Shop.server.luau" },
+            "position": position,
+        }
+    });
+
+    let result = super::hover(&documents, &request);
+    assert_eq!(result["contents"]["kind"], "markdown");
+    let value = result["contents"]["value"].as_str().expect("value");
+    assert!(value.contains("GB101"));
+    assert!(value.contains("rules/gb101"));
 }
 
 #[test]

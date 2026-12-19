@@ -72,6 +72,16 @@ pub(crate) fn serve() -> std::process::ExitCode {
                     publish(&mut writer, &request, diagnostics);
                 }
             }
+            "textDocument/hover" => {
+                if let Some(id) = id {
+                    respond(&mut writer, id, hover(&documents, &request));
+                }
+            }
+            "textDocument/codeAction" => {
+                if let Some(id) = id {
+                    respond(&mut writer, id, code_actions(&documents, &request));
+                }
+            }
             "textDocument/didClose" => {
                 if let Some(uri) = request
                     .get("params")
@@ -108,6 +118,19 @@ struct Document {
 
 impl Document {
     fn diagnostics(&self) -> Vec<Value> {
+        let parsed = match ParsedFile::parse(&self.text) {
+            Ok(parsed) => parsed,
+            Err(error) => return vec![parse_diagnostic(&error.to_string())],
+        };
+
+        self.findings(&parsed)
+            .iter()
+            .map(|finding| diagnostic(&self.text, &parsed, finding))
+            .collect()
+    }
+
+    /// The file-level findings for one parse, shared by diagnostics, hover and actions.
+    fn findings(&self, parsed: &ParsedFile) -> Vec<Finding> {
         let relative = self
             .path
             .file_name()
@@ -120,16 +143,11 @@ impl Document {
             class_name: "Script".to_owned(),
             run_context: RunContext::resolve(&self.path, ""),
         };
-
-        let parsed = match ParsedFile::parse(&self.text) {
-            Ok(parsed) => parsed,
-            Err(error) => return vec![parse_diagnostic(&error.to_string())],
-        };
         let config = Config::default();
         let rules = plut_rules::enabled(&config.rules);
         let ctx = FileCtx {
             file: &file,
-            parsed: &parsed,
+            parsed,
             dependencies: &[],
         };
 
@@ -139,12 +157,146 @@ impl Document {
                 findings.extend(rule.check_with(&ctx, &config.semantics));
             }
         }
-
         findings
-            .iter()
-            .map(|finding| diagnostic(&self.text, &parsed, finding))
-            .collect()
     }
+}
+
+/// Hover on a finding: the rule, its severity and the documentation link.
+fn hover(documents: &BTreeMap<String, Document>, request: &Value) -> Value {
+    let Some(document) = request_document(documents, request) else {
+        return Value::Null;
+    };
+    let Some((line, character)) = request_position(request) else {
+        return Value::Null;
+    };
+    let Ok(parsed) = ParsedFile::parse(&document.text) else {
+        return Value::Null;
+    };
+    let offset = offset_at(&document.text, line, character);
+    let Some(finding) = document.findings(&parsed).into_iter().find(|finding| {
+        finding.span.start <= offset && offset < finding.span.end.max(finding.span.start + 1)
+    }) else {
+        return Value::Null;
+    };
+
+    let summary = plut_rules::all_meta()
+        .into_iter()
+        .find(|meta| meta.id == finding.rule)
+        .map_or("", |meta| meta.summary);
+    let url = format!(
+        "https://xopoiii.github.io/Plut/rules/{}/",
+        finding.rule.to_ascii_lowercase()
+    );
+
+    json!({
+        "contents": {
+            "kind": "markdown",
+            "value": format!(
+                "**{}** `{}`\n\n{summary}\n\n[Rule documentation]({url})",
+                finding.rule,
+                finding.severity.as_str()
+            )
+        },
+        "range": finding_range(&document.text, &parsed, &finding),
+    })
+}
+
+/// Quick fixes for the findings that overlap the requested range.
+fn code_actions(documents: &BTreeMap<String, Document>, request: &Value) -> Value {
+    let Some(document) = request_document(documents, request) else {
+        return json!([]);
+    };
+    let Ok(parsed) = ParsedFile::parse(&document.text) else {
+        return json!([]);
+    };
+    let range = request_range(&document.text, request);
+
+    let actions: Vec<Value> = document
+        .findings(&parsed)
+        .iter()
+        .filter(|finding| !finding.edits.is_empty())
+        .filter(|finding| match range {
+            Some((start, end)) => finding.span.start < end && start < finding.span.end,
+            None => true,
+        })
+        .map(|finding| action(document, &parsed, finding))
+        .collect();
+
+    Value::Array(actions)
+}
+
+fn action(document: &Document, parsed: &ParsedFile, finding: &Finding) -> Value {
+    let edits: Vec<Value> = finding
+        .edits
+        .iter()
+        .map(|edit| {
+            json!({
+                "range": range_of(&document.text, parsed, edit.start, edit.end),
+                "newText": edit.replacement,
+            })
+        })
+        .collect();
+    let safety = match finding.fix_safety {
+        Some(plut_core::FixSafety::Safe) => "safe",
+        Some(plut_core::FixSafety::Migration) => "migration",
+        Some(plut_core::FixSafety::ReviewRequired) | None => "review",
+    };
+
+    json!({
+        "title": format!("Plut {} ({safety}): {}", finding.rule, finding.message),
+        "kind": if safety == "safe" { "quickfix" } else { "refactor.rewrite" },
+        "diagnostics": [diagnostic(&document.text, parsed, finding)],
+        "edit": { "changes": { document.uri.clone(): edits } },
+    })
+}
+
+fn request_document<'a>(
+    documents: &'a BTreeMap<String, Document>,
+    request: &Value,
+) -> Option<&'a Document> {
+    let uri = request
+        .get("params")?
+        .get("textDocument")?
+        .get("uri")?
+        .as_str()?;
+    documents.get(uri)
+}
+
+fn request_position(request: &Value) -> Option<(usize, usize)> {
+    let position = request.get("params")?.get("position")?;
+    Some((
+        usize::try_from(position.get("line")?.as_u64()?).ok()?,
+        usize::try_from(position.get("character")?.as_u64()?).ok()?,
+    ))
+}
+
+fn request_range(source: &str, request: &Value) -> Option<(usize, usize)> {
+    let range = request.get("params")?.get("range")?;
+    let point = |value: &Value| -> Option<usize> {
+        let line = usize::try_from(value.get("line")?.as_u64()?).ok()?;
+        let character = usize::try_from(value.get("character")?.as_u64()?).ok()?;
+        Some(offset_at(source, line, character))
+    };
+    Some((point(range.get("start")?)?, point(range.get("end")?)?))
+}
+
+/// A byte offset from an LSP position, counting UTF-16 units.
+fn offset_at(source: &str, line: usize, character: usize) -> usize {
+    let mut offset = 0;
+    for (index, text) in source.split_inclusive('\n').enumerate() {
+        if index == line {
+            let mut utf16 = 0;
+            for (byte, character_text) in text.char_indices() {
+                if utf16 >= character {
+                    return offset + byte;
+                }
+                utf16 += character_text.len_utf16();
+            }
+            return offset + text.len();
+        }
+        offset += text.len();
+    }
+    source.len()
 }
 
 /// The initialize result: the capabilities this server actually implements.
@@ -155,7 +307,11 @@ impl Document {
 /// nothing.
 fn initialize_result() -> Value {
     json!({
-        "capabilities": { "textDocumentSync": 1 },
+        "capabilities": {
+            "textDocumentSync": 1,
+            "hoverProvider": true,
+            "codeActionProvider": true
+        },
         "serverInfo": {
             "name": "plut",
             "version": env!("CARGO_PKG_VERSION")
@@ -164,22 +320,33 @@ fn initialize_result() -> Value {
 }
 
 fn diagnostic(source: &str, parsed: &ParsedFile, finding: &Finding) -> Value {
-    let (end_line, end_column) = parsed.line_index.line_col(finding.span.end);
     json!({
-        "range": {
-            "start": {
-                "line": finding.line.saturating_sub(1),
-                "character": utf16_column(source, finding.line, finding.column)
-            },
-            "end": {
-                "line": end_line.saturating_sub(1),
-                "character": utf16_column(source, end_line, end_column)
-            }
-        },
+        "range": finding_range(source, parsed, finding),
         "severity": severity(finding.severity),
         "code": finding.rule,
         "source": "plut",
         "message": finding.message
+    })
+}
+
+/// The LSP range of a finding.
+fn finding_range(source: &str, parsed: &ParsedFile, finding: &Finding) -> Value {
+    range_of(source, parsed, finding.span.start, finding.span.end)
+}
+
+/// The LSP range of a byte range, with UTF-16 columns.
+fn range_of(source: &str, parsed: &ParsedFile, start: usize, end: usize) -> Value {
+    let (start_line, start_column) = parsed.line_index.line_col(start);
+    let (end_line, end_column) = parsed.line_index.line_col(end);
+    json!({
+        "start": {
+            "line": start_line.saturating_sub(1),
+            "character": utf16_column(source, start_line, start_column)
+        },
+        "end": {
+            "line": end_line.saturating_sub(1),
+            "character": utf16_column(source, end_line, end_column)
+        }
     })
 }
 

@@ -42,6 +42,10 @@ The `latest` copy is refreshed after 24 hours; a pinned tag is never replaced.
 - File-level rules for the open buffer, updated as you type.
 - A project scan when the server starts and when a file is saved, so cross-module rules see
   the saved tree.
+- Hover on a finding: the rule, its severity and a link to its documentation page.
+- Code actions: the machine-applicable edits a rule attached, labelled with their safety
+  level (`safe`, `migration` or `review`). The editor shows them when it supports quick
+  fixes.
 
 Cross-module rules read files from disk. An unsaved buffer is covered by the file-level
 rules only until it is saved; the same boundary is listed in
