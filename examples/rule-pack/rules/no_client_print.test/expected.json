@@ -1,0 +1,11 @@
+[
+  {
+    "rule": "C101",
+    "file": "input.client.luau",
+    "line": 1,
+    "column": 1,
+    "message": "client code must not print",
+    "severity": "warning",
+    "confidence": "medium"
+  }
+]
