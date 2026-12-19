@@ -138,6 +138,10 @@ struct Cli {
     #[arg(long)]
     no_generate: bool,
 
+    /// Do not run custom rules from the project's rule directories.
+    #[arg(long)]
+    no_custom_rules: bool,
+
     /// Severity at which findings fail the run.
     #[arg(long, value_enum, default_value_t = Level::Warning)]
     deny: Level,
@@ -397,7 +401,9 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
     let rules = plut_rules::enabled_for(&switches, target_mask);
     let mut root_findings = analyze::project(&project, &rules, &switches, &config, target_mask);
     root_findings.extend(drift::check(&project, &switches));
-    root_findings.extend(custom::check(&project, &config, &switches, &targets));
+    if !cli.no_custom_rules {
+        root_findings.extend(custom::check(&project, &config, &switches, &targets));
+    }
 
     let suppressed = suppress::apply(root, &mut root_findings);
     if cli.output.show_suppressed && !suppressed.is_empty() {

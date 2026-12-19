@@ -284,7 +284,8 @@ The analyzer runs the rules once per project and keeps going:
 - a run that exceeds `[custom] timeout` is stopped.
 
 Custom rules are project code. They run with the permissions of the user who starts the
-scan, so review a rule the same way you review a build script.
+scan, so review a rule the same way you review a build script. `plut --no-custom-rules`
+skips them for one run, which is the safe choice for a checkout you do not trust.
 
 ## Configuration
 
