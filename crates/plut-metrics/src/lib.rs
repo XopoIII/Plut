@@ -77,7 +77,13 @@ pub struct FunctionMetrics {
     pub line: usize,
     /// Cyclomatic complexity.
     pub complexity: usize,
-    /// The complexity rank.
+    /// Cognitive complexity.
+    pub cognitive: usize,
+    /// Maximum control-flow nesting depth.
+    pub nesting: usize,
+    /// Source lines from the `function` token through the closing `end`.
+    pub length: usize,
+    /// The cyclomatic complexity rank.
     pub rank: Rank,
 }
 
@@ -145,6 +151,8 @@ pub struct Summary {
     pub lloc: usize,
     /// The highest function complexity.
     pub max_complexity: usize,
+    /// The highest cognitive complexity.
+    pub max_cognitive: usize,
     /// The mean function complexity.
     pub average_complexity: f64,
     /// The worst rank among the functions.
@@ -168,6 +176,9 @@ impl Report {
                 name: function.name,
                 line: function.line,
                 complexity: function.complexity,
+                cognitive: function.cognitive,
+                nesting: function.nesting,
+                length: function.length,
                 rank: Rank::of(function.complexity),
             })
             .collect();
@@ -230,6 +241,11 @@ impl Report {
             .map(|function| function.complexity)
             .max()
             .unwrap_or(0);
+        let max_cognitive = functions
+            .iter()
+            .map(|function| function.cognitive)
+            .max()
+            .unwrap_or(0);
         let total: usize = functions.iter().map(|function| function.complexity).sum();
         let average = if functions.is_empty() {
             0.0
@@ -246,6 +262,7 @@ impl Report {
             blank: self.files.iter().map(|file| file.blank).sum(),
             lloc: self.files.iter().map(|file| file.lloc).sum(),
             max_complexity: max,
+            max_cognitive,
             average_complexity: (average * 10.0).round() / 10.0,
             worst_rank: functions.iter().map(|function| function.rank).max(),
         }
@@ -269,6 +286,20 @@ impl Report {
                 file.functions
                     .iter()
                     .filter(move |function| function.complexity > max)
+                    .map(move |function| (file.path.as_path(), function))
+            })
+            .collect()
+    }
+
+    /// Functions whose cognitive complexity is above `max`.
+    #[must_use]
+    pub fn above_cognitive(&self, max: usize) -> Vec<(&std::path::Path, &FunctionMetrics)> {
+        self.files
+            .iter()
+            .flat_map(|file| {
+                file.functions
+                    .iter()
+                    .filter(move |function| function.cognitive > max)
                     .map(move |function| (file.path.as_path(), function))
             })
             .collect()
@@ -333,11 +364,15 @@ mod tests {
         assert_eq!(summary.files, 1);
         assert_eq!(summary.functions, 2);
         assert_eq!(summary.max_complexity, 2);
+        assert_eq!(summary.max_cognitive, 1);
 
         let json: serde_json::Value =
             serde_json::from_str(&report.to_json().expect("json")).expect("valid json");
         assert_eq!(json["version"], 1);
         assert_eq!(json["summary"]["functions"], 2);
+        assert!(json["files"][0]["functions"][0].get("cognitive").is_some());
+        assert!(json["files"][0]["functions"][0].get("nesting").is_some());
+        assert!(json["files"][0]["functions"][0].get("length").is_some());
     }
 
     #[test]

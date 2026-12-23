@@ -26,6 +26,10 @@ pub(crate) struct Args {
     #[arg(long, value_name = "N")]
     pub max_cc: Option<usize>,
 
+    /// Fail when a function's cognitive complexity is above this.
+    #[arg(long, value_name = "N")]
+    pub max_cognitive: Option<usize>,
+
     /// Fail when a file's maintainability index is below this rank.
     #[arg(long, value_enum, value_name = "RANK")]
     pub min_mi: Option<MiFloor>,
@@ -164,8 +168,17 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
         }
     }
 
-    let mut failed = false;
+    let failed = check_gates(args, &report);
 
+    Ok(if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+fn check_gates(args: &Args, report: &Report) -> bool {
+    let mut failed = false;
     if let Some(max) = args.max_cc {
         let over = report.above(max);
         if !over.is_empty() {
@@ -177,7 +190,17 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
             failed = true;
         }
     }
-
+    if let Some(max) = args.max_cognitive {
+        let over = report.above_cognitive(max);
+        if !over.is_empty() {
+            report_error(format_args!(
+                "{} function(s) exceed --max-cognitive {}",
+                over.len(),
+                max
+            ));
+            failed = true;
+        }
+    }
     if let Some(floor) = args.min_mi {
         let below = report.below(floor.into());
         if !below.is_empty() {
@@ -189,12 +212,7 @@ fn inner(args: &Args) -> Result<ExitCode, Error> {
             failed = true;
         }
     }
-
-    Ok(if failed {
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
-    })
+    failed
 }
 
 fn measure(project: &Project, report: &mut Report) {

@@ -82,7 +82,7 @@ fn render_file(out: &mut String, file: &FileMetrics, top: Option<usize>, theme: 
     for function in functions {
         let _ = writeln!(
             out,
-            "  {}    {} ({:>2})  {} {:<5} {}",
+            "  {}    {} ({:>2})  {} {:<3}  {} {:<4}  {} {:<4}  {}",
             label("CC"),
             theme.paint(
                 rank_role(function.rank.as_str()),
@@ -90,6 +90,10 @@ fn render_file(out: &mut String, file: &FileMetrics, top: Option<usize>, theme: 
                 function.rank.as_str()
             ),
             function.complexity,
+            muted("COG"),
+            function.cognitive,
+            muted("LEN"),
+            function.length,
             muted("line"),
             function.line,
             theme.paint(Role::Muted, false, &function.name)
@@ -138,11 +142,12 @@ fn render_summary(out: &mut String, report: &Report, theme: Theme) {
     let worst = summary.worst_rank.map_or("-", |rank| rank.as_str());
     let _ = writeln!(
         out,
-        "{} files, {} functions, max {} ({}), average {}",
+        "{} files, {} functions, max {} ({}), max cognitive {}, average {}",
         theme.paint(Role::Strong, true, &summary.files.to_string()),
         theme.paint(Role::Strong, true, &summary.functions.to_string()),
         theme.paint(Role::Strong, true, &summary.max_complexity.to_string()),
         theme.paint(rank_role(worst), true, worst),
+        theme.paint(Role::Strong, true, &summary.max_cognitive.to_string()),
         theme.paint(Role::Strong, true, &summary.average_complexity.to_string())
     );
 }

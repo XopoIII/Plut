@@ -16,6 +16,11 @@ plut metrics . --format json
 - **Raw:** LOC, SLOC, full-line comments, blanks and an approximate logical line count.
 - **Cyclomatic complexity** per function, with Radon's A-F ranks. Nested functions are
   separate units.
+- **Cognitive complexity, nesting depth and function length** per function. Cognitive
+  complexity adds one plus the current nesting depth for `if`, `elseif`, `while`, `for`
+  and `repeat`, one for `else`, and one per run of `and`/`or`; nested functions are
+  excluded and recursion is not modeled. Function length counts lines from `function`
+  through the closing `end`.
 - **Maintainability index** per file, with Radon's normalized formula and A-C ranks.
 - **Halstead** volume, difficulty and effort in JSON, with a documented Luau convention.
 
@@ -46,12 +51,13 @@ list; the JSON report includes the same list under `hotspots`.
 ## CI gates
 
 ```sh
-plut metrics . --max-cc 20 --min-mi B
+plut metrics . --max-cc 20 --max-cognitive 15 --min-mi B
 ```
 
-Both gates are opt-in. `--max-cc` fails when a function is more complex than the number;
+All gates are opt-in. `--max-cc` fails when a function is more complex than the number;
+`--max-cognitive` fails when a function's cognitive complexity is above its threshold;
 `--min-mi` fails when a file's maintainability rank is below the requested floor. A run
-without either flag only reports.
+without any flag only reports.
 
 The report is a place to look, not a defect list. Use it to choose the file to review
 first, not to claim a codebase is correct.

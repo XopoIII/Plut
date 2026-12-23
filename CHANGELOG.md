@@ -17,6 +17,9 @@
   returns client-controlled data) and `propagators` (a call that writes taint into its
   result, an argument or a method receiver). `plut trace --models` prints every key, and
   the model runs through the taint engine and the project pass.
+- `plut metrics` reports cognitive complexity, nesting depth and function length per
+  function, and `--max-cognitive N` fails when a function exceeds the threshold. The JSON
+  document adds `cognitive`, `nesting`, `length` and `summary.max_cognitive` (additive).
 - Taint is tracked per table field for table constructors and for writes with a dynamic
   index key (`bucket[id] = value`); a clean sibling field stays clean when another field
   is tainted.

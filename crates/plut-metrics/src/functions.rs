@@ -9,6 +9,9 @@ pub(crate) struct Function {
     pub name: String,
     pub line: usize,
     pub complexity: usize,
+    pub cognitive: usize,
+    pub nesting: usize,
+    pub length: usize,
     pub start: usize,
     pub end: usize,
 }
@@ -27,10 +30,16 @@ pub(crate) fn collect(parsed: &ParsedFile) -> Vec<Function> {
         };
         let (name, line) = name(&tokens, index);
 
+        let (cognitive, nesting) = cognitive(&tokens, close + 1, end);
+        let first_line = tokens.line(index).unwrap_or(0);
+        let last_line = tokens.line(end).unwrap_or(first_line);
         out.push(Function {
             name,
             line,
             complexity: complexity(&tokens, close + 1, end),
+            cognitive,
+            nesting,
+            length: last_line.saturating_sub(first_line) + 1,
             start: close + 1,
             end,
         });
@@ -141,6 +150,61 @@ fn complexity(tokens: &Significant<'_>, start: usize, end: usize) -> usize {
     complexity
 }
 
+/// Cognitive complexity and maximum nesting, excluding nested functions.
+///
+/// Structural controls add one plus the current nesting depth; `elseif` and `else` add one
+/// without nesting. A run of `and`/`or` operators adds one; a run separated by an operand
+/// is a new sequence. Recursion is not modeled.
+fn cognitive(tokens: &Significant<'_>, start: usize, end: usize) -> (usize, usize) {
+    let mut complexity = 0usize;
+    let mut maximum = 0usize;
+    let mut blocks: Vec<bool> = Vec::new();
+    let mut logical_run = false;
+    let mut index = start;
+
+    while index < end {
+        if tokens.symbol(index, Symbol::Function)
+            && let Some((_, _, stop)) = body_range(tokens, index)
+        {
+            index = stop + 1;
+            continue;
+        }
+
+        let logical = tokens.symbol(index, Symbol::And) || tokens.symbol(index, Symbol::Or);
+        if logical {
+            if !logical_run {
+                complexity += 1;
+            }
+            logical_run = true;
+        } else {
+            logical_run = false;
+        }
+
+        if tokens.symbol(index, Symbol::If)
+            || tokens.symbol(index, Symbol::While)
+            || tokens.symbol(index, Symbol::For)
+        {
+            complexity += 1 + blocks.len();
+            blocks.push(false);
+            maximum = maximum.max(blocks.len());
+        } else if tokens.symbol(index, Symbol::Repeat) {
+            complexity += 1 + blocks.len();
+            blocks.push(true);
+            maximum = maximum.max(blocks.len());
+        } else if tokens.symbol(index, Symbol::ElseIf) || tokens.symbol(index, Symbol::Else) {
+            complexity += 1;
+        } else if tokens.symbol(index, Symbol::End)
+            || (tokens.symbol(index, Symbol::Until) && blocks.last() == Some(&true))
+        {
+            blocks.pop();
+        }
+
+        index += 1;
+    }
+
+    (complexity, maximum)
+}
+
 #[cfg(test)]
 mod tests {
     use plut_syntax::ParsedFile;
@@ -218,5 +282,66 @@ mod tests {
         assert!(names.contains(&"Shop.buy"));
         assert!(names.contains(&"helper"));
         assert!(names.contains(&"callback"));
+    }
+    fn scored(source: &str) -> (usize, usize, usize, usize) {
+        let parsed = ParsedFile::parse(source).expect("fixture must parse");
+        let function = collect(&parsed).remove(0);
+        (
+            function.complexity,
+            function.cognitive,
+            function.nesting,
+            function.length,
+        )
+    }
+
+    #[test]
+    fn cognitive_counts_nesting_and_else_branches() {
+        let (_, cognitive, nesting, _) = scored(
+            "local function f(a, b)\n\
+             \tif a then\n\
+             \t\tif b then\n\
+             \t\t\tprint(a)\n\
+             \t\tend\n\
+             \telseif b then\n\
+             \t\tprint(b)\n\
+             \telse\n\
+             \t\tprint(0)\n\
+             \tend\n\
+             end",
+        );
+        // if at depth 0: 1; nested if at depth 1: 2; elseif: 1; else: 1.
+        assert_eq!(cognitive, 5);
+        assert_eq!(nesting, 2);
+    }
+
+    #[test]
+    fn cognitive_counts_loops_and_logical_runs() {
+        let (_, cognitive, nesting, _) = scored(
+            "local function f(items)\n\
+             \tfor index = 1, #items do\n\
+             \t\twhile items[index] and items[index].ok do\n\
+             \t\t\tprint(index)\n\
+             \t\tend\n\
+             \tend\n\
+             end",
+        );
+        // for at depth 0: 1; while at depth 1: 2; one and run: 1.
+        assert_eq!(cognitive, 4);
+        assert_eq!(nesting, 2);
+    }
+
+    #[test]
+    fn cognitive_skips_nested_functions_and_measures_length() {
+        let (_, cognitive, nesting, length) = scored(
+            "local function outer(value)\n\
+             \tlocal inner = function()\n\
+             \t\tif value then return 1 end\n\
+             \tend\n\
+             \treturn inner\n\
+             end",
+        );
+        assert_eq!(cognitive, 0);
+        assert_eq!(nesting, 0);
+        assert_eq!(length, 6);
     }
 }
