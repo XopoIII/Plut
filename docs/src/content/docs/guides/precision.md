@@ -31,6 +31,18 @@ GB403	?	not reviewed yet
 A label file is a review record, not a baseline: it says what a human decided about a
 finding, not that the finding should be hidden.
 
+## From the triage file
+
+```sh
+plut triage add 685e70fd5b721700 --status accepted-risk --rule GB101 --reason "reviewed"
+plut precision --triage plut-triage.json
+```
+
+An entry recorded with `--rule` can feed the same table: `accepted-risk` counts as a
+confirmed finding and `false-positive` as rejected. Entries without a rule are skipped with
+a note, and `--triage` and `--labels` are mutually exclusive. Expiry hides a finding from
+the scan; it does not remove a reviewed decision from precision.
+
 ## Report
 
 ```sh

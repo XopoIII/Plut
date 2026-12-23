@@ -20,6 +20,10 @@
 - A pinned Roblox API table (`crates/plut-rules/data/roblox-api.tsv`, generated from the
   pinned API dump) backs service lookup in `require` path resolution and class hierarchy
   checks, replacing the hand-maintained service list.
+- `plut triage add --rule <ID>` records the rule on a decision, and
+  `plut precision --triage plut-triage.json` turns `accepted-risk` and `false-positive`
+  decisions into the same per-rule precision table as `--labels` (entries without a rule are
+  skipped with a note). Triage files from older versions still load.
 - `plut metrics` reports cognitive complexity, nesting depth and function length per
   function, and `--max-cognitive N` fails when a function exceeds the threshold. The JSON
   document adds `cognitive`, `nesting`, `length` and `summary.max_cognitive` (additive).

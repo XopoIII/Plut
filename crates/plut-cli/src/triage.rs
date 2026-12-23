@@ -47,6 +47,9 @@ pub(crate) struct Entry {
     pub(crate) status: Status,
     /// Why the decision was made.
     pub(crate) reason: String,
+    /// The rule that produced the finding, when recorded for precision reporting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rule: Option<String>,
     /// Who owns the decision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) owner: Option<String>,
@@ -183,6 +186,9 @@ enum Command {
         /// Why the decision was made.
         #[arg(long)]
         reason: String,
+        /// The rule that produced the finding, for `plut precision --triage`.
+        #[arg(long, value_name = "ID")]
+        rule: Option<String>,
         /// Who owns the decision.
         #[arg(long)]
         owner: Option<String>,
@@ -211,17 +217,28 @@ pub(crate) fn run(args: &Args) -> ExitCode {
             fingerprint,
             status,
             reason,
+            rule,
             owner,
             expires,
             file,
-        } => add(
-            file,
-            fingerprint,
-            *status,
-            reason,
-            owner.clone(),
-            expires.clone(),
-        ),
+        } => {
+            let rule = match normalise_rule(rule.as_deref()) {
+                Ok(rule) => rule,
+                Err(message) => {
+                    report_error(message);
+                    return ExitCode::from(3);
+                }
+            };
+            add(
+                file,
+                fingerprint,
+                *status,
+                reason,
+                rule,
+                owner.clone(),
+                expires.clone(),
+            )
+        }
         Command::Remove { fingerprint, file } => remove(file, fingerprint),
     }
 }
@@ -237,8 +254,12 @@ fn list(path: &Path) -> ExitCode {
                 } else {
                     theme.paint(Role::Warn, true, " [expired]")
                 };
+                let rule = entry
+                    .rule
+                    .as_ref()
+                    .map_or_else(String::new, |rule| format!(" [{rule}]"));
                 outln!(
-                    "{} {}{state}",
+                    "{} {}{rule}{state}",
                     theme.paint(Role::Muted, false, &entry.fingerprint),
                     theme.paint(Role::Strong, true, entry.status.as_str()),
                 );
@@ -257,11 +278,28 @@ fn list(path: &Path) -> ExitCode {
     }
 }
 
+fn normalise_rule(rule: Option<&str>) -> Result<Option<String>, String> {
+    let Some(rule) = rule else {
+        return Ok(None);
+    };
+    let rule = rule.trim();
+    let valid = !rule.is_empty()
+        && rule.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && rule.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !valid {
+        return Err(format!(
+            "rule '{rule}' is not a rule ID such as GB101 or C001"
+        ));
+    }
+    Ok(Some(rule.to_ascii_uppercase()))
+}
+
 fn add(
     path: &Path,
     fingerprint: &str,
     status: Status,
     reason: &str,
+    rule: Option<String>,
     owner: Option<String>,
     expires: Option<String>,
 ) -> ExitCode {
@@ -273,6 +311,7 @@ fn add(
         fingerprint: fingerprint.to_owned(),
         status,
         reason: reason.to_owned(),
+        rule,
         owner,
         expires,
     });
@@ -332,6 +371,7 @@ mod tests {
             fingerprint: fingerprint.to_owned(),
             status: Status::AcceptedRisk,
             reason: "reviewed".to_owned(),
+            rule: None,
             owner: None,
             expires: expires.map(str::to_owned),
         }
@@ -399,5 +439,28 @@ mod tests {
         assert_eq!(date_from_days(0), "1970-01-01");
         assert_eq!(date_from_days(10_957), "2000-01-01");
         assert_eq!(date_from_days(19_723), "2024-01-01");
+    }
+    #[test]
+    fn a_rule_field_round_trips_and_old_files_still_load() {
+        let text = r#"{"entries":[{"fingerprint":"a","status":"accepted-risk","reason":"ok"}]}"#;
+        let old: Triage = serde_json::from_str(text).expect("old file");
+        assert_eq!(old.entries[0].rule, None);
+        let mut document = old;
+        let mut item = entry("a", None);
+        item.rule = Some("GB101".to_owned());
+        document.set(item);
+        let written = serde_json::to_string(&document).expect("json");
+        assert!(written.contains("\"rule\":\"GB101\""));
+    }
+
+    #[test]
+    fn rule_ids_are_normalised_and_invalid_ids_are_rejected() {
+        assert_eq!(
+            super::normalise_rule(Some("gb101")).expect("valid"),
+            Some("GB101".to_owned())
+        );
+        assert_eq!(super::normalise_rule(None).expect("none"), None);
+        assert!(super::normalise_rule(Some("GB 101")).is_err());
+        assert!(super::normalise_rule(Some("101")).is_err());
     }
 }

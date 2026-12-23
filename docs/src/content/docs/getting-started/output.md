@@ -115,7 +115,7 @@ a missing explicit baseline is a usage error (exit `3`), not a silent no-op.
 
 ```sh
 plut --format json    # read a finding's fingerprint
-plut triage add 685e70fd5b721700 --status accepted-risk --reason "reviewed" --expires 2027-01-01
+plut triage add 685e70fd5b721700 --status accepted-risk --rule GB101 --reason "reviewed" --expires 2027-01-01
 plut triage list
 plut --triage plut-triage.json
 ```
@@ -124,7 +124,7 @@ A triage entry records a reviewed decision, where a baseline freezes a backlog. 
 `plut-triage.json` file is read automatically when it exists. An entry past its `expires`
 date stops hiding its finding, so it comes back for review. `--show-triaged` prints what
 was hidden. `plut triage remove <fingerprint>` deletes an entry; `--status false-positive`
-records a rejected finding.
+records a rejected finding. `--rule <ID>` records the rule for `plut precision --triage`.
 
 ## Severity and exit
 
