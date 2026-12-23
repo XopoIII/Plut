@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::lattice::TaintValue;
 use crate::sanitizer::{Sanitizer, SanitizerSet};
+use crate::summary::ReturnSummary;
 use crate::tags::Tags;
 
 /// A local, a parameter, or a dotted path such as `player.leaderstats.Coins`.
@@ -67,7 +68,7 @@ pub struct State {
     /// The handler's player parameter. Every path under it is owned by that player.
     player: Option<Binding>,
     /// Interprocedural return summaries, keyed by the callee name.
-    summaries: BTreeMap<String, TaintValue>,
+    summaries: BTreeMap<String, ReturnSummary>,
     /// True when every path to this point passed an ownership condition.
     ///
     /// This is the path-level companion to [`Sanitizer::Owner`]. The sanitizer is
@@ -169,14 +170,14 @@ impl State {
     }
 
     /// Install the interprocedural return summaries for this function.
-    pub fn set_summaries(&mut self, summaries: BTreeMap<String, TaintValue>) {
+    pub fn set_summaries(&mut self, summaries: BTreeMap<String, ReturnSummary>) {
         self.summaries = summaries;
     }
 
     /// The return summary of a callee, if one was computed.
     #[must_use]
-    pub fn summary(&self, name: &str) -> Option<TaintValue> {
-        self.summaries.get(name).copied()
+    pub fn summary(&self, name: &str) -> Option<&ReturnSummary> {
+        self.summaries.get(name)
     }
 
     /// Whether a binding is the player parameter or a field under it.

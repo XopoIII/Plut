@@ -1,6 +1,6 @@
 //! Project-defined call effects: side-effect propagators and source results.
 
-use plut_syntax::full_moon::ast::{FunctionCall, Prefix};
+use plut_syntax::full_moon::ast::{Call, FunctionArgs, FunctionCall, Prefix, Suffix};
 
 use crate::condition;
 use crate::lattice::TaintValue;
@@ -68,4 +68,37 @@ fn call_receiver_value(call: &FunctionCall, state: &State, model: &CallModel) ->
         Prefix::Expression(inner) => expression_with(inner, state, model),
         _ => TaintValue::CLEAN,
     }
+}
+
+/// The values passed to a callee, with the method receiver as the first parameter.
+pub(super) fn summary_arguments(
+    call: &FunctionCall,
+    state: &State,
+    model: &CallModel,
+) -> Vec<TaintValue> {
+    let mut last = None;
+    for suffix in call.suffixes() {
+        if let Suffix::Call(call) = suffix {
+            last = Some(call);
+        }
+    }
+    let mut values = Vec::new();
+    if let Some(Call::MethodCall(method)) = last {
+        let receiver = match call.prefix() {
+            Prefix::Name(token) => state.get(&Binding::new(token.token().to_string())),
+            Prefix::Expression(inner) => expression_with(inner, state, model),
+            _ => TaintValue::CLEAN,
+        };
+        values.push(receiver);
+        if let FunctionArgs::Parentheses { arguments, .. } = method.args() {
+            for argument in arguments {
+                values.push(expression_with(argument, state, model));
+            }
+        }
+        return values;
+    }
+    for argument in call_arguments(call) {
+        values.push(expression_with(argument, state, model));
+    }
+    values
 }

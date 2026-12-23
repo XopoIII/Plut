@@ -25,7 +25,7 @@ mod lookup;
 mod ops;
 
 use assign::{assign_names, assign_variable};
-use effects::{apply_statement_effects, source_value};
+use effects::{apply_statement_effects, source_value, summary_arguments};
 use ops::{add_tag, binary, join_with, maybe_payload, path_eq, retag, unary, with_tag};
 
 /// Apply one regular statement.
@@ -318,12 +318,29 @@ fn call_value(
     }
 
     // A resolved helper that returns a client-selected value makes its call site
-    // selected too: `local item = getItem(id); item:Destroy()`. The summary is only
-    // applied when the call carries tainted data, so a constant call stays clean.
-    if arguments.is_tainted()
-        && let Some(summary) = call_key(call).and_then(|name| state.summary(&name))
+    // selected too: `local item = getItem(id); item:Destroy()`. A parametric summary
+    // joins only the dependences whose argument is tainted; a fixed one keeps the old
+    // any-tainted-argument rule.
+    if std::env::var_os("PLUT_DEBUG_SUMMARY").is_some() && call_key(call).as_deref() == Some("pick")
     {
-        return summary;
+        eprintln!(
+            "callval pick summary={:?} args={:?}",
+            call_key(call).and_then(|name| state.summary(&name).cloned()),
+            arguments
+        );
+    }
+    if let Some(summary) = call_key(call).and_then(|name| state.summary(&name))
+        && (summary.is_parametric() || arguments.is_tainted())
+    {
+        let values = summary_arguments(call, state, model);
+        let applied = summary.apply(&values);
+        if std::env::var_os("PLUT_DEBUG_SUMMARY").is_some() {
+            eprintln!(
+                "call {:?} args={values:?} summary={summary:?} -> {applied:?}",
+                call_key(call)
+            );
+        }
+        return applied;
     }
 
     // An unknown call is not a proof of sanitization. Keep its result as

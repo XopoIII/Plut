@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Project helper return summaries depend on the parameter: a clean argument of a
+  function that returns another parameter no longer inherits taint from a different call
+  site.
+
 ### Added
 
 - `[taint]` accepts `handlers` (a project callback registration), `sources` (a call that

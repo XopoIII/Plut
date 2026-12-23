@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use plut_core::{Finding, TraceStep};
 use plut_syntax::full_moon::ast::{Expression, FunctionBody, FunctionCall};
-use plut_taint::{Binding, CallModel, Cfg, Node, State, TaintValue, condition, transfer};
+use plut_taint::{
+    Binding, CallModel, Cfg, Node, ReturnSummary, State, TaintValue, condition, transfer,
+};
 
 use super::seed::{enqueue_closure, start};
-use super::{
-    Key, Pass, Seed, Summary, Work, call_arguments, calls_in_node, is_guarded, return_taint,
-};
+use super::{Key, Pass, Seed, Summary, Work, call_arguments, calls_in_node, is_guarded};
 use crate::FileCtx;
 use crate::gb113::cross;
 
@@ -51,11 +51,21 @@ where
         if let Some(summaries) = pass.summaries {
             state.set_summaries(summaries.for_file(key.file));
         }
-        let cfg = Cfg::build_with_player(body.block(), state.player().cloned());
+        let player = state.player().cloned();
+        let cfg = Cfg::build_with_player(body.block(), player.clone());
         let states = cfg.analyze_with(state, pass.call_model);
 
         if let Some(name) = &name {
-            collect_return(collected, key, name, &cfg, &states, pass.call_model);
+            collect_return(
+                collected,
+                key,
+                name,
+                &body,
+                player.as_ref(),
+                &cfg,
+                &states,
+                pass.call_model,
+            );
         }
 
         for (id, state) in states.iter().enumerate() {
@@ -134,22 +144,36 @@ where
 }
 
 /// Join one function's return taint into its summary.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the summary needs the body, its player, the analysis and the call model"
+)]
 fn collect_return(
     collected: &mut BTreeMap<Key, Summary>,
     key: Key,
     name: &str,
+    body: &FunctionBody,
+    player: Option<&Binding>,
     cfg: &Cfg<'_>,
     states: &[Option<State>],
     model: &CallModel,
 ) {
-    let returned = return_taint(cfg, states, model);
-    collected
-        .entry(key)
-        .and_modify(|summary| summary.value = summary.value.join(returned))
-        .or_insert_with(|| Summary {
-            name: name.to_owned(),
-            value: returned,
-        });
+    let returned = super::summary::build(body, player, cfg, states, model);
+    match collected.entry(key) {
+        std::collections::btree_map::Entry::Occupied(mut entry) => {
+            let old = std::mem::replace(
+                &mut entry.get_mut().value,
+                ReturnSummary::fixed(TaintValue::CLEAN),
+            );
+            entry.get_mut().value = old.join(returned);
+        }
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            entry.insert(Summary {
+                name: name.to_owned(),
+                value: returned,
+            });
+        }
+    }
 }
 
 /// A closure argument captures the caller's state, so it is queued even without a call target.

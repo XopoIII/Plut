@@ -21,6 +21,7 @@ pub mod model;
 pub mod sanitizer;
 pub mod solver;
 pub mod state;
+pub mod summary;
 pub mod tags;
 pub mod transfer;
 
@@ -38,6 +39,7 @@ pub use sanitizer::{
 };
 pub use solver::solve;
 pub use state::{Binding, State};
+pub use summary::ReturnSummary;
 pub use tags::Tags;
 
 /// The crate version, so an unused-dependency check has something to reference.
