@@ -20,6 +20,9 @@
 - Taint is tracked per table field for table constructors and for writes with a dynamic
   index key (`bucket[id] = value`); a clean sibling field stays clean when another field
   is tainted.
+- `plut lsp` resolves open buffers through the cached project model and `plut.toml`, applies
+  inline suppressions to unsaved buffers, and reloads config/project data on save. The
+  workspace scan applies the same suppression, triage and baseline filters as the CLI.
 - `plut mcp` applies inline suppressions, `plut-triage.json` and `plut-baseline.json`
   like the command line and reports their counts; `plut_scan` accepts an optional
   `config` path. New tools: `plut_explain_rule` and `plut_trace`.

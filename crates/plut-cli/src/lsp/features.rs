@@ -6,10 +6,15 @@ use plut_core::Finding;
 use plut_syntax::ParsedFile;
 use serde_json::{Value, json};
 
+use super::workspace::Workspace;
 use super::{Document, diagnostic, finding_range, range_of};
 
 /// Hover on a finding: the rule, its severity and the documentation link.
-pub(super) fn hover(documents: &BTreeMap<String, Document>, request: &Value) -> Value {
+pub(super) fn hover(
+    documents: &BTreeMap<String, Document>,
+    request: &Value,
+    workspace: Option<&Workspace>,
+) -> Value {
     let Some(document) = request_document(documents, request) else {
         return Value::Null;
     };
@@ -20,9 +25,13 @@ pub(super) fn hover(documents: &BTreeMap<String, Document>, request: &Value) -> 
         return Value::Null;
     };
     let offset = offset_at(&document.text, line, character);
-    let Some(finding) = document.findings(&parsed).into_iter().find(|finding| {
-        finding.span.start <= offset && offset < finding.span.end.max(finding.span.start + 1)
-    }) else {
+    let Some(finding) = document
+        .findings(&parsed, workspace)
+        .into_iter()
+        .find(|finding| {
+            finding.span.start <= offset && offset < finding.span.end.max(finding.span.start + 1)
+        })
+    else {
         return Value::Null;
     };
 
@@ -49,7 +58,11 @@ pub(super) fn hover(documents: &BTreeMap<String, Document>, request: &Value) -> 
 }
 
 /// Quick fixes for the findings that overlap the requested range.
-pub(super) fn code_actions(documents: &BTreeMap<String, Document>, request: &Value) -> Value {
+pub(super) fn code_actions(
+    documents: &BTreeMap<String, Document>,
+    request: &Value,
+    workspace: Option<&Workspace>,
+) -> Value {
     let Some(document) = request_document(documents, request) else {
         return json!([]);
     };
@@ -59,7 +72,7 @@ pub(super) fn code_actions(documents: &BTreeMap<String, Document>, request: &Val
     let range = request_range(&document.text, request);
 
     let actions: Vec<Value> = document
-        .findings(&parsed)
+        .findings(&parsed, workspace)
         .iter()
         .filter(|finding| !finding.edits.is_empty())
         .filter(|finding| match range {

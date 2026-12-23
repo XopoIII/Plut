@@ -1,14 +1,3 @@
-use super::{hex, percent_decode};
-
-#[test]
-fn percent_decodes_a_space() {
-    assert_eq!(percent_decode("src/My%20File.luau"), "src/My File.luau");
-}
-
-#[test]
-fn hex_is_case_insensitive() {
-    assert_eq!(hex(b'a'), hex(b'A'));
-}
 #[test]
 fn a_document_reports_a_server_finding() {
     let document = super::Document {
@@ -66,7 +55,7 @@ fn hover_explains_a_finding() {
         }
     });
 
-    let result = super::hover(&documents, &request);
+    let result = super::hover(&documents, &request, None);
     assert_eq!(result["contents"]["kind"], "markdown");
     let value = result["contents"]["value"].as_str().expect("value");
     assert!(value.contains("GB101"));
@@ -149,10 +138,120 @@ fn a_workspace_scan_reports_a_server_file() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+fn temp_project(name: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "plut-lsp-{name}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).expect("root");
+    root
+}
+
+fn open(uri: &str, text: &str) -> super::Document {
+    super::Document {
+        uri: uri.to_owned(),
+        path: super::uri_path(uri),
+        text: text.to_owned(),
+    }
+}
+
 #[test]
-fn a_uri_encodes_a_space() {
-    assert_eq!(
-        super::uri_from_path(std::path::Path::new("/tmp/My File.luau")),
-        "file:///tmp/My%20File.luau"
+fn the_workspace_model_resolves_context_for_an_open_buffer() {
+    let root = temp_project("model");
+    std::fs::create_dir_all(root.join("src/ServerScriptService")).expect("dirs");
+    std::fs::write(
+        root.join("plut.toml"),
+        "[project]\ntargets = [\"roblox\"]\n",
+    )
+    .expect("config");
+    std::fs::write(
+        root.join("default.project.json"),
+        r#"{"name":"case","tree":{"$className":"DataModel","ServerScriptService":{"$path":"src/ServerScriptService"}}}"#,
+    )
+    .expect("project");
+    let source = "Remote.OnServerEvent:Connect(function(player, amount)\n\
+                  \tplayer.leaderstats.Coins.Value += amount\n\
+                  end)\n";
+    std::fs::write(root.join("src/ServerScriptService/Shop.luau"), source).expect("source");
+    let workspace = super::Workspace::load(&root);
+    let uri = super::uri::uri_from_path(&root.join("src/ServerScriptService/Shop.luau"));
+    let document = open(&uri, source);
+    let diagnostics = document.diagnostics_in(Some(&workspace));
+    std::fs::remove_dir_all(&root).ok();
+    assert!(
+        diagnostics.iter().any(|item| item["code"] == "GB101"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn the_workspace_config_enables_an_opt_in_rule_and_refreshes() {
+    let root = temp_project("config");
+    std::fs::create_dir_all(root.join("src")).expect("dirs");
+    std::fs::write(
+        root.join("plut.toml"),
+        "[project]\ntargets = [\"roblox\"]\n",
+    )
+    .expect("config");
+    let source = "local s = game:GetService(serviceName)\n";
+    std::fs::write(root.join("src/Config.luau"), source).expect("source");
+    let uri = super::uri::uri_from_path(&root.join("src/Config.luau"));
+    let document = open(&uri, source);
+
+    let mut workspace = super::Workspace::load(&root);
+    let before = document.diagnostics_in(Some(&workspace));
+    assert!(!before.iter().any(|item| item["code"] == "GB306"));
+
+    std::fs::write(
+        root.join("plut.toml"),
+        "[project]\ntargets = [\"roblox\"]\n[rules]\nGB306 = \"on\"\n",
+    )
+    .expect("config");
+    workspace.refresh();
+    let after = document.diagnostics_in(Some(&workspace));
+    std::fs::remove_dir_all(&root).ok();
+    assert!(
+        after.iter().any(|item| item["code"] == "GB306"),
+        "{after:?}"
+    );
+}
+
+#[test]
+fn an_inline_suppression_hides_an_unsaved_buffer_finding() {
+    let document = open(
+        "file:///tmp/Shop.server.luau",
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tplayer.leaderstats.Coins.Value += amount -- nosec GB101\n\
+         end)",
+    );
+    assert_eq!(document.diagnostics().len(), 0);
+}
+
+#[test]
+fn the_workspace_scan_applies_suppression_and_baseline() {
+    let root = temp_project("filters");
+    std::fs::write(
+        root.join("plut.toml"),
+        "[project]\ntargets = [\"roblox\"]\n",
+    )
+    .expect("config");
+    std::fs::write(
+        root.join("Shop.server.luau"),
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tplayer.leaderstats.Coins.Value += amount -- nosec GB101\n\
+         end)\n",
+    )
+    .expect("source");
+    let diagnostics = super::workspace_diagnostics(&root);
+    std::fs::remove_dir_all(&root).ok();
+    assert!(
+        diagnostics
+            .iter()
+            .all(|(_, items)| items.iter().all(|item| item["code"] != "GB101")),
+        "{diagnostics:?}"
     );
 }

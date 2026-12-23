@@ -8,19 +8,20 @@
 //! payload. No language-server crate is needed for that.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use plut_core::{Config, FileKind, Finding, Project, RunContext, SourceFile};
-use plut_rules::FileCtx;
+use plut_core::Finding;
 use plut_syntax::ParsedFile;
 use serde_json::{Value, json};
 
 mod features;
+mod uri;
+mod workspace;
 
 use features::{code_actions, hover};
+use uri::{uri_from_path, uri_path};
+use workspace::Workspace;
 
 /// Serve LSP on stdin and stdout until `exit` or EOF.
 pub(crate) fn serve() -> std::process::ExitCode {
@@ -29,7 +30,7 @@ pub(crate) fn serve() -> std::process::ExitCode {
     let mut reader = BufReader::new(stdin.lock());
     let mut writer = stdout.lock();
     let mut documents: BTreeMap<String, Document> = BTreeMap::new();
-    let mut root: Option<PathBuf> = None;
+    let mut workspace: Option<Workspace> = None;
     let mut published: BTreeSet<String> = BTreeSet::new();
 
     while let Ok(Some(message)) = read_message(&mut reader) {
@@ -44,14 +45,20 @@ pub(crate) fn serve() -> std::process::ExitCode {
 
         match method {
             "initialize" => {
-                root = workspace_root(&request);
+                workspace = workspace_root(&request).map(|root| Workspace::load(&root));
                 if let Some(id) = id {
                     respond(&mut writer, id, initialize_result());
                 }
             }
-            "initialized" | "textDocument/didSave" => {
-                if let Some(root) = &root {
-                    scan_workspace(&mut writer, root, &mut published);
+            "initialized" => {
+                if let Some(workspace) = &workspace {
+                    scan_workspace(&mut writer, workspace, &mut published);
+                }
+            }
+            "textDocument/didSave" | "workspace/didChangeWatchedFiles" => {
+                if let Some(workspace) = workspace.as_mut() {
+                    workspace.refresh();
+                    scan_workspace(&mut writer, workspace, &mut published);
                 }
             }
             "shutdown" => {
@@ -62,7 +69,7 @@ pub(crate) fn serve() -> std::process::ExitCode {
             "exit" => break,
             "textDocument/didOpen" => {
                 if let Some(document) = open_document(&request) {
-                    let diagnostics = document.diagnostics();
+                    let diagnostics = document.diagnostics_in(workspace.as_ref());
                     documents.insert(document.uri.clone(), document);
                     publish(&mut writer, &request, diagnostics);
                 }
@@ -72,18 +79,26 @@ pub(crate) fn serve() -> std::process::ExitCode {
                     && let Some(document) = documents.get_mut(&uri)
                 {
                     document.text = text;
-                    let diagnostics = document.diagnostics();
+                    let diagnostics = document.diagnostics_in(workspace.as_ref());
                     publish(&mut writer, &request, diagnostics);
                 }
             }
             "textDocument/hover" => {
                 if let Some(id) = id {
-                    respond(&mut writer, id, hover(&documents, &request));
+                    respond(
+                        &mut writer,
+                        id,
+                        hover(&documents, &request, workspace.as_ref()),
+                    );
                 }
             }
             "textDocument/codeAction" => {
                 if let Some(id) = id {
-                    respond(&mut writer, id, code_actions(&documents, &request));
+                    respond(
+                        &mut writer,
+                        id,
+                        code_actions(&documents, &request, workspace.as_ref()),
+                    );
                 }
             }
             "textDocument/didClose" => {
@@ -121,48 +136,27 @@ struct Document {
 }
 
 impl Document {
+    /// Diagnostics without a cached workspace, for isolated unit fixtures.
+    #[cfg(test)]
     fn diagnostics(&self) -> Vec<Value> {
+        self.diagnostics_in(None)
+    }
+
+    fn diagnostics_in(&self, workspace: Option<&Workspace>) -> Vec<Value> {
         let parsed = match ParsedFile::parse(&self.text) {
             Ok(parsed) => parsed,
             Err(error) => return vec![parse_diagnostic(&error.to_string())],
         };
 
-        self.findings(&parsed)
+        self.findings(&parsed, workspace)
             .iter()
             .map(|finding| diagnostic(&self.text, &parsed, finding))
             .collect()
     }
 
     /// The file-level findings for one parse, shared by diagnostics, hover and actions.
-    fn findings(&self, parsed: &ParsedFile) -> Vec<Finding> {
-        let relative = self
-            .path
-            .file_name()
-            .map_or_else(|| self.path.clone(), PathBuf::from);
-        let file = SourceFile {
-            path: self.path.clone(),
-            relative,
-            kind: FileKind::Luau,
-            instance_path: String::new(),
-            class_name: "Script".to_owned(),
-            run_context: RunContext::resolve(&self.path, ""),
-        };
-        let config = Config::default();
-        let rules = plut_rules::enabled(&config.rules);
-        let ctx = FileCtx {
-            file: &file,
-            parsed,
-            dependencies: &[],
-            call_model: &plut_taint::CallModel::EMPTY,
-        };
-
-        let mut findings = Vec::new();
-        for rule in rules {
-            if rule.meta().contexts.contains(file.run_context) {
-                findings.extend(rule.check_with(&ctx, &config.semantics));
-            }
-        }
-        findings
+    fn findings(&self, parsed: &ParsedFile, workspace: Option<&Workspace>) -> Vec<Finding> {
+        workspace::findings(workspace, self, parsed)
     }
 }
 
@@ -233,54 +227,22 @@ fn utf16_column(source: &str, line: usize, column: usize) -> usize {
         .sum()
 }
 
-/// Run the full project analysis and return diagnostics grouped by project-relative path.
-fn workspace_diagnostics(root: &Path) -> Vec<(PathBuf, Vec<Value>)> {
-    let Ok(config) = Config::load(None, root) else {
-        return Vec::new();
-    };
-    let Ok(project) = Project::load(root, &config, None, true) else {
-        return Vec::new();
-    };
-
-    let switches = crate::switches::switches_with(&config, false);
-    let targets = crate::rules_cli::resolve_targets(
-        &config,
-        matches!(project.model, plut_core::ModelSource::Plain),
-        &[],
-    );
-    let target_mask = plut_rules::TargetMask::from_targets(&targets);
-    let rules = plut_rules::enabled_for(&switches, target_mask);
-    let findings = crate::analyze::project(&project, &rules, &switches, &config, target_mask);
-
-    let mut by_path: BTreeMap<PathBuf, Vec<&Finding>> = BTreeMap::new();
-    for finding in &findings {
-        by_path
-            .entry(finding.path.clone())
-            .or_default()
-            .push(finding);
-    }
-
-    by_path
-        .into_iter()
-        .filter_map(|(path, findings)| {
-            let source = fs::read_to_string(project.root.join(&path)).ok()?;
-            let parsed = ParsedFile::parse(&source).ok()?;
-            let diagnostics = findings
-                .into_iter()
-                .map(|finding| diagnostic(&source, &parsed, finding))
-                .collect();
-
-            Some((path, diagnostics))
-        })
-        .collect()
+/// Run the project scan and return diagnostics grouped by project-relative path.
+#[cfg(test)]
+fn workspace_diagnostics(root: &std::path::Path) -> Vec<(PathBuf, Vec<Value>)> {
+    Workspace::load(root).diagnostics()
 }
 
-fn scan_workspace(writer: &mut impl Write, root: &Path, published: &mut BTreeSet<String>) {
-    let diagnostics = workspace_diagnostics(root);
+fn scan_workspace(
+    writer: &mut impl Write,
+    workspace: &Workspace,
+    published: &mut BTreeSet<String>,
+) {
+    let diagnostics = workspace.diagnostics();
     let mut seen = BTreeSet::new();
 
     for (path, items) in diagnostics {
-        let uri = uri_from_path(&root.join(path));
+        let uri = uri_from_path(&workspace.root.join(path));
         seen.insert(uri.clone());
         publish_uri(writer, &uri, items);
     }
@@ -321,29 +283,6 @@ fn workspace_root(request: &Value) -> Option<PathBuf> {
         .get("uri")
         .and_then(Value::as_str)
         .map(uri_path)
-}
-
-fn uri_from_path(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
-    let mut out = if text.starts_with('/') {
-        String::from("file://")
-    } else {
-        // Windows: C:/... needs file:///C:/...
-        String::from("file:///")
-    };
-
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' | b':' => {
-                out.push(char::from(byte));
-            }
-            _ => {
-                let _ = write!(out, "%{byte:02X}");
-            }
-        }
-    }
-
-    out
 }
 
 fn respond(writer: &mut impl Write, id: Value, result: Value) {
@@ -403,44 +342,6 @@ fn changed_document(request: &Value) -> Option<(String, String)> {
     let changes = request.get("params")?.get("contentChanges")?.as_array()?;
     let text = changes.first()?.get("text")?.as_str()?.to_owned();
     Some((uri, text))
-}
-
-fn uri_path(uri: &str) -> PathBuf {
-    let path = uri.strip_prefix("file://").unwrap_or(uri);
-    let path = if cfg!(windows) && path.starts_with('/') && path.as_bytes().get(2) == Some(&b':') {
-        &path[1..]
-    } else {
-        path
-    };
-    PathBuf::from(percent_decode(path))
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%'
-            && index + 2 < bytes.len()
-            && let (Some(high), Some(low)) = (hex(bytes[index + 1]), hex(bytes[index + 2]))
-        {
-            out.push(high * 16 + low);
-            index += 3;
-        } else {
-            out.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
 }
 
 fn read_message(reader: &mut impl BufRead) -> std::io::Result<Option<String>> {

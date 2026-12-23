@@ -44,6 +44,18 @@ struct Suppressions {
     next_lines: BTreeMap<usize, Vec<Filter>>,
 }
 
+/// Drop findings suppressed by a comment in one in-memory source.
+pub(crate) fn filter_source(source: &str, findings: &mut Vec<Finding>) {
+    let suppressions = parse(source);
+    findings.retain(|finding| {
+        finding.rule == "GB000"
+            || !matches!(
+                suppression(&suppressions, finding.line, &finding.rule),
+                Suppression::Suppressed(_)
+            )
+    });
+}
+
 /// Remove findings suppressed by a comment in their file. Returns the suppressed findings so
 /// `--show-suppressed` can print them.
 #[must_use]
