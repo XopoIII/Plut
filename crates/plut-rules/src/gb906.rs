@@ -306,6 +306,20 @@ mod tests {
     }
 
     #[test]
+    fn fires_on_profileservice_data() {
+        assert_eq!(
+            check_file(
+                "Remote.OnServerEvent:Connect(function(player, amount)\n\
+                 \tlocal profile = Profiles[player]\n\
+                 \tprofile.Data.coins += amount\n\
+                 end)",
+                "loleris/profileservice"
+            ),
+            1
+        );
+    }
+
+    #[test]
     fn fires_on_lapis_document_write() {
         assert_eq!(
             check_file(
