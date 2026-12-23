@@ -135,6 +135,10 @@ struct Cli {
     #[arg(long)]
     show_triaged: bool,
 
+    /// Category for SARIF automationDetails.id, for code scanning.
+    #[arg(long, value_name = "ID")]
+    sarif_category: Option<String>,
+
     /// Never run `rojo sourcemap`; use only what is on disk.
     #[arg(long)]
     no_generate: bool,
@@ -234,6 +238,15 @@ fn main() -> ExitCode {
         return ExitCode::from(3);
     }
 
+    if cli
+        .sarif_category
+        .as_deref()
+        .is_some_and(|value| value.trim().is_empty())
+    {
+        report_error(format_args!("--sarif-category must not be empty"));
+        return ExitCode::from(3);
+    }
+
     if let Some(path) = &cli.triage
         && !path.is_file()
     {
@@ -317,7 +330,7 @@ fn usage_exit(error: clap::Error) -> ExitCode {
 fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     let started = Instant::now();
     let roots = roots::resolve(&cli.paths)?;
-    let (mut findings, files, suppressed_total) = analyze_roots(cli, &roots)?;
+    let (mut findings, files, suppressed) = analyze_roots(cli, &roots)?;
 
     let minimum = plut_core::Confidence::from(cli.min_confidence);
     findings.retain(|finding| finding.confidence >= minimum);
@@ -332,19 +345,30 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     let (baselined, findings) = output::apply_baseline(cli.baseline.as_ref(), findings)?;
     let mut tally = Tally::new(files, &findings);
     tally.baselined = baselined.len();
-    tally.suppressed = suppressed_total;
+    tally.suppressed = suppressed.len();
     tally.triaged = triaged.len();
-    if cli.show_triaged && !triaged.is_empty() {
-        let rendered = plut_report::human::render_with(&triaged, color::theme());
+    let triaged_findings: Vec<Finding> = triaged.iter().map(|item| item.finding.clone()).collect();
+    if cli.show_triaged
+        && !triaged_findings.is_empty()
+        && !matches!(cli.format, OutputFormat::Sarif)
+    {
+        let rendered = plut_report::human::render_with(&triaged_findings, color::theme());
         color::text(format_args!("{rendered}"));
     }
-    output::emit(
-        cli.format.into(),
+    output::emit(output::Emit {
+        format: cli.format.into(),
         files,
-        &findings,
-        &tally,
-        started.elapsed(),
-    );
+        findings: &findings,
+        tally: &tally,
+        elapsed: started.elapsed(),
+        category: cli.sarif_category.as_deref(),
+        suppressed: if cli.output.show_suppressed {
+            &suppressed
+        } else {
+            &[]
+        },
+        triaged: if cli.show_triaged { &triaged } else { &[] },
+    });
 
     if !cli.exit_zero && tally.at_least(cli.deny.into()) > 0 {
         Ok(ExitCode::from(1))
@@ -353,23 +377,23 @@ fn run(cli: &Cli) -> Result<ExitCode, plut_core::Error> {
     }
 }
 
-/// Findings plus the file count and the suppressed count.
-type RootReport = (Vec<Finding>, usize, usize);
+/// Findings plus the file count and the suppressed findings.
+type RootReport = (Vec<Finding>, usize, Vec<suppress::Suppressed>);
 
-/// Analyze every root, returning the findings, the file count and the suppressed count.
+/// Analyze every root, returning the findings, the file count and suppressed findings.
 fn analyze_roots(cli: &Cli, roots: &[PathBuf]) -> Result<RootReport, plut_core::Error> {
     let mut findings = Vec::new();
     let mut files = 0;
-    let mut suppressed_total = 0;
+    let mut suppressed = Vec::new();
 
     for root in roots {
-        let (root_findings, root_files, suppressed) = analyze_root(cli, root)?;
+        let (root_findings, root_files, root_suppressed) = analyze_root(cli, root)?;
         files += root_files;
-        suppressed_total += suppressed;
+        suppressed.extend(root_suppressed);
         findings.extend(root_findings);
     }
 
-    Ok((findings, files, suppressed_total))
+    Ok((findings, files, suppressed))
 }
 
 /// Analyze one root: load the project, run the rules, suppress, optionally fix, stabilize.
@@ -411,8 +435,13 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
     }
 
     let suppressed = suppress::apply(root, &mut root_findings);
-    if cli.output.show_suppressed && !suppressed.is_empty() {
-        let rendered = plut_report::human::render_with(&suppressed, color::theme());
+    if cli.output.show_suppressed
+        && !suppressed.is_empty()
+        && !matches!(cli.format, OutputFormat::Sarif)
+    {
+        let suppressed_findings: Vec<Finding> =
+            suppressed.iter().map(|item| item.finding.clone()).collect();
+        let rendered = plut_report::human::render_with(&suppressed_findings, color::theme());
         color::text(format_args!("{rendered}"));
     }
 
@@ -436,7 +465,7 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
     }
 
     baseline::stabilize(&mut root_findings, root);
-    Ok((root_findings, project.files.len(), suppressed.len()))
+    Ok((root_findings, project.files.len(), suppressed))
 }
 
 fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {

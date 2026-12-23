@@ -20,6 +20,10 @@
 - Taint is tracked per table field for table constructors and for writes with a dynamic
   index key (`bucket[id] = value`); a clean sibling field stays clean when another field
   is tainted.
+- SARIF rules carry `security-severity`, and `--sarif-category <ID>` sets
+  `automationDetails.id`. `--show-suppressed` and `--show-triaged` with `--format sarif`
+  include hidden findings with a `suppressions` entry and the recorded reason. The CI
+  schema check now validates a trace-bearing and fix-bearing SARIF document.
 
 ## v2.21.0 - 2026-12-19
 

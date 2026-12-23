@@ -191,9 +191,27 @@ jobs:
           python -m pip install --quiet check-jsonschema
           cargo run -q -- . --format sarif > "$RUNNER_TEMP/plut.sarif" || true
           cargo run -q -- . --format json > "$RUNNER_TEMP/plut.json" || true
+          mkdir -p "$RUNNER_TEMP/trace-case/src/ServerScriptService"
+          cat > "$RUNNER_TEMP/trace-case/default.project.json" <<'JSON'
+          {"name":"trace-case","tree":{"$className":"DataModel","ServerScriptService":{"$path":"src/ServerScriptService"}}}
+          JSON
+          cat > "$RUNNER_TEMP/trace-case/src/ServerScriptService/Shop.server.luau" <<'LUAU'
+          local DataStore = game:GetService("DataStoreService"):GetDataStore("x")
+          Remote.OnServerEvent:Connect(function(player, amount)
+          	DataStore:SetAsync("key", amount)
+          end)
+          LUAU
+          PLUT_ALL_RULES=1 cargo run -q -- "$RUNNER_TEMP/trace-case" --no-generate \
+            --format sarif > "$RUNNER_TEMP/trace.sarif" || true
+          grep -q '"codeFlows"' "$RUNNER_TEMP/trace.sarif"
+          grep -q '"fixes"' "$RUNNER_TEMP/trace.sarif"
+          grep -q '"security-severity"' "$RUNNER_TEMP/trace.sarif"
           python -m check_jsonschema \
             --schemafile https://json.schemastore.org/sarif-2.1.0.json \
             "$RUNNER_TEMP/plut.sarif"
+          python -m check_jsonschema \
+            --schemafile https://json.schemastore.org/sarif-2.1.0.json \
+            "$RUNNER_TEMP/trace.sarif"
           python -m check_jsonschema \
             --schemafile docs/public/plut.schema.json \
             "$RUNNER_TEMP/plut.json"

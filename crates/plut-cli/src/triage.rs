@@ -101,15 +101,13 @@ impl Triage {
         })
     }
 
-    /// Whether an active entry hides this finding.
+    /// The active entry hiding this finding, when one exists.
     #[must_use]
-    pub(crate) fn contains(&self, finding: &Finding, today: &str) -> bool {
-        let Some(hash) = &finding.context_hash else {
-            return false;
-        };
+    pub(crate) fn find_active<'a>(&'a self, finding: &Finding, today: &str) -> Option<&'a Entry> {
+        let hash = finding.context_hash.as_ref()?;
         self.entries
             .iter()
-            .any(|entry| entry.fingerprint == *hash && entry.active(today))
+            .find(|entry| entry.fingerprint == *hash && entry.active(today))
     }
 
     /// Insert or replace one entry.
@@ -348,7 +346,7 @@ mod tests {
             context_hash: Some("abc".to_owned()),
             ..Finding::default()
         };
-        assert!(document.contains(&finding, "2026-12-19"));
+        assert!(document.find_active(&finding, "2026-12-19").is_some());
     }
 
     #[test]
@@ -360,7 +358,7 @@ mod tests {
             context_hash: Some("abc".to_owned()),
             ..Finding::default()
         };
-        assert!(!document.contains(&finding, "2026-12-19"));
+        assert!(document.find_active(&finding, "2026-12-19").is_none());
     }
 
     #[test]
@@ -368,7 +366,11 @@ mod tests {
         let document = Triage {
             entries: vec![entry("abc", None)],
         };
-        assert!(!document.contains(&Finding::default(), "2026-12-19"));
+        assert!(
+            document
+                .find_active(&Finding::default(), "2026-12-19")
+                .is_none()
+        );
     }
 
     #[test]

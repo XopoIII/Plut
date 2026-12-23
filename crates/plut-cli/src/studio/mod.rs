@@ -151,13 +151,16 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
             println!("{text}");
         }
     } else {
-        crate::output::emit(
-            args.format.into(),
+        crate::output::emit(crate::output::Emit {
+            format: args.format.into(),
             files,
-            &findings,
-            &tally,
-            started.elapsed(),
-        );
+            findings: &findings,
+            tally: &tally,
+            elapsed: started.elapsed(),
+            category: None,
+            suppressed: &[],
+            triaged: &[],
+        });
     }
 
     report_failures(&failures, discovered);

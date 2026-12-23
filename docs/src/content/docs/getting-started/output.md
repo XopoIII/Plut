@@ -47,8 +47,14 @@ plut --format sarif > plut.sarif
 SARIF 2.1.0 for GitHub code scanning and any other SARIF consumer. Each result carries the
 rule ID, level, message, physical location, confidence, optional CWE, `exploit` and
 `remediation`. A finding with a trace also carries `codeFlows`, so code scanning can show
-the path from source to sink. `tool.driver.rules` carries the rule name, summary, help URL
-and default level, so code scanning shows the catalog instead of bare IDs.
+the path from source to sink. `tool.driver.rules` carries the rule name, summary, help URL,
+default level and `security-severity`, so code scanning shows the catalog instead of bare
+IDs. `--sarif-category <ID>` sets `runs[].automationDetails.id` for a matrix or monorepo.
+
+When `--show-suppressed` or `--show-triaged` is passed with `--format sarif`, hidden
+findings stay in the log with a `suppressions` entry (`inSource` for an inline comment,
+`external` for triage) and the recorded reason as `justification`. Without those flags the
+log carries only the active findings.
 
 ## Markdown
 

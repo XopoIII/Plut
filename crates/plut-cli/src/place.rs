@@ -131,13 +131,16 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
 
     let files = place.project.files.len();
     let tally = Tally::new(files, &findings);
-    crate::output::emit(
-        args.format.into(),
+    crate::output::emit(crate::output::Emit {
+        format: args.format.into(),
         files,
-        &findings,
-        &tally,
-        started.elapsed(),
-    );
+        findings: &findings,
+        tally: &tally,
+        elapsed: started.elapsed(),
+        category: None,
+        suppressed: &[],
+        triaged: &[],
+    });
 
     if files + skipped.without_source + skipped.disabled < total {
         report_note(format_args!(

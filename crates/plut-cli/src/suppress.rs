@@ -19,12 +19,22 @@ use plut_syntax::full_moon::tokenizer::{Lexer, LexerResult, TokenKind};
 #[derive(Debug, Clone, Default)]
 struct Filter {
     rules: Option<BTreeSet<String>>,
+    reason: Option<String>,
 }
 
 impl Filter {
     fn matches(&self, rule: &str) -> bool {
         self.rules.as_ref().is_none_or(|rules| rules.contains(rule))
     }
+}
+
+/// A finding removed by a suppression comment.
+#[derive(Debug, Clone)]
+pub(crate) struct Suppressed {
+    /// The finding that was hidden.
+    pub(crate) finding: Finding,
+    /// The free-text reason after `--`, when present.
+    pub(crate) reason: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -37,7 +47,7 @@ struct Suppressions {
 /// Remove findings suppressed by a comment in their file. Returns the suppressed findings so
 /// `--show-suppressed` can print them.
 #[must_use]
-pub(crate) fn apply(root: &Path, findings: &mut Vec<Finding>) -> Vec<Finding> {
+pub(crate) fn apply(root: &Path, findings: &mut Vec<Finding>) -> Vec<Suppressed> {
     if findings.is_empty() {
         return Vec::new();
     }
@@ -60,27 +70,44 @@ pub(crate) fn apply(root: &Path, findings: &mut Vec<Finding>) -> Vec<Finding> {
         };
         let rules = suppressions.entry(key).or_insert_with(|| parse(source));
 
-        if is_suppressed(rules, finding.line, &finding.rule) {
-            suppressed.push(finding.clone());
-            false
-        } else {
-            true
+        match suppression(rules, finding.line, &finding.rule) {
+            Suppression::Suppressed(reason) => {
+                suppressed.push(Suppressed {
+                    finding: finding.clone(),
+                    reason,
+                });
+                false
+            }
+            Suppression::NotSuppressed => true,
         }
     });
 
     suppressed
 }
 
-fn is_suppressed(suppressions: &Suppressions, line: usize, rule: &str) -> bool {
-    suppressions.file.iter().any(|filter| filter.matches(rule))
-        || suppressions
-            .lines
-            .get(&line)
-            .is_some_and(|filters| filters.iter().any(|filter| filter.matches(rule)))
-        || suppressions
-            .next_lines
-            .get(&line)
-            .is_some_and(|filters| filters.iter().any(|filter| filter.matches(rule)))
+enum Suppression {
+    NotSuppressed,
+    Suppressed(Option<String>),
+}
+
+fn suppression(suppressions: &Suppressions, line: usize, rule: &str) -> Suppression {
+    if let Some(filter) = suppressions.file.iter().find(|filter| filter.matches(rule)) {
+        return Suppression::Suppressed(filter.reason.clone());
+    }
+    if let Some(filter) = suppressions
+        .lines
+        .get(&line)
+        .and_then(|filters| filters.iter().find(|filter| filter.matches(rule)))
+    {
+        return Suppression::Suppressed(filter.reason.clone());
+    }
+    suppressions
+        .next_lines
+        .get(&line)
+        .and_then(|filters| filters.iter().find(|filter| filter.matches(rule)))
+        .map_or(Suppression::NotSuppressed, |filter| {
+            Suppression::Suppressed(filter.reason.clone())
+        })
 }
 
 fn parse(source: &str) -> Suppressions {
@@ -135,10 +162,13 @@ fn directive(comment: &str) -> Option<(Directive, Filter)> {
         (Directive::SameLine, &text[text.len() - rest.len()..])
     };
 
-    let rules: BTreeSet<String> = rest
-        .split("--")
-        .next()
-        .unwrap_or(rest)
+    let (head, reason) = rest
+        .split_once("--")
+        .map_or((rest, None), |(head, reason)| {
+            (head, Some(reason.trim().to_owned()))
+        });
+    let reason = reason.filter(|value| !value.is_empty());
+    let rules: BTreeSet<String> = head
         .split(|character: char| character.is_whitespace() || character == ',')
         .filter(|token| !token.is_empty())
         .map(|token| {
@@ -154,7 +184,8 @@ fn directive(comment: &str) -> Option<(Directive, Filter)> {
         Filter {
             // No IDs at all suppresses everything; text that is not an ID (a reason, or a typo
             // like `GB401:`) names no rule and suppresses nothing.
-            rules: (!rest.trim().is_empty()).then_some(rules),
+            rules: (!head.trim().is_empty()).then_some(rules),
+            reason,
         },
     ))
 }
@@ -295,5 +326,30 @@ mod tests {
         }];
         assert!(apply(Path::new("."), &mut findings).is_empty());
         assert_eq!(findings.len(), 1);
+    }
+    #[test]
+    fn a_reason_after_dashes_is_kept_on_the_suppressed_finding() {
+        let root = std::env::temp_dir().join(format!(
+            "plut-suppress-reason-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |value| value.as_nanos())
+        ));
+        std::fs::create_dir_all(root.join("src")).expect("project");
+        std::fs::write(
+            root.join("src/Shop.server.luau"),
+            "-- nosec GB201 -- reviewed: the payload is a literal\n",
+        )
+        .expect("source");
+        let mut findings = vec![finding("GB201", 1)];
+        let suppressed = apply(&root, &mut findings);
+        std::fs::remove_dir_all(root).ok();
+        assert!(findings.is_empty());
+        assert_eq!(suppressed.len(), 1);
+        assert_eq!(
+            suppressed[0].reason.as_deref(),
+            Some("reviewed: the payload is a literal")
+        );
     }
 }

@@ -12,6 +12,28 @@ pub const SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 /// The name of the SARIF taxonomy that carries CWE ids.
 const CWE_TAXONOMY: &str = "CWE";
 
+/// One hidden finding carried into a SARIF result with its suppression.
+#[derive(Debug, Clone)]
+pub struct Suppressed<'a> {
+    /// The finding that was hidden.
+    pub finding: &'a Finding,
+    /// Why it was hidden, when a reason was recorded.
+    pub reason: Option<&'a str>,
+    /// `inSource` for an inline comment, `external` for a triage decision.
+    pub kind: &'a str,
+}
+
+/// Additional SARIF fields.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Options<'a> {
+    /// The `automationDetails.id` category, when a caller supplies one.
+    pub category: Option<&'a str>,
+    /// Inline-suppressed findings to include with their suppressions.
+    pub suppressed: &'a [Suppressed<'a>],
+    /// Triaged findings to include with their suppressions.
+    pub triaged: &'a [Suppressed<'a>],
+}
+
 /// A built-in rule description used in `tool.driver.rules`.
 #[derive(Debug, Clone)]
 pub struct RuleInfo {
@@ -39,15 +61,35 @@ pub fn render_with_rules(
     findings: &[Finding],
     rules: &[RuleInfo],
 ) -> Result<String, serde_json::Error> {
+    render_with_options(findings, rules, &Options::default())
+}
+
+/// Render findings as a SARIF log with optional suppression and category metadata.
+pub fn render_with_options(
+    findings: &[Finding],
+    rules: &[RuleInfo],
+    options: &Options<'_>,
+) -> Result<String, serde_json::Error> {
     let index: BTreeMap<&str, usize> = rules
         .iter()
         .enumerate()
         .map(|(position, info)| (info.id.as_str(), position))
         .collect();
-    let results: Vec<Value> = findings
+    let mut results: Vec<Value> = findings
         .iter()
         .map(|finding| result(finding, &index))
         .collect();
+    for suppressed in options.suppressed.iter().chain(options.triaged.iter()) {
+        let mut item = result(suppressed.finding, &index);
+        let mut entry = serde_json::Map::new();
+        entry.insert("kind".to_owned(), json!(suppressed.kind));
+        entry.insert("status".to_owned(), json!("accepted"));
+        if let Some(reason) = suppressed.reason.filter(|reason| !reason.is_empty()) {
+            entry.insert("justification".to_owned(), json!(reason));
+        }
+        item["suppressions"] = json!([Value::Object(entry)]);
+        results.push(item);
+    }
     let taxonomy = cwe_taxonomy(rules, findings);
     let rules: Vec<Value> = rules.iter().map(rule).collect();
 
@@ -62,6 +104,9 @@ pub fn render_with_rules(
         },
         "results": results,
     });
+    if let Some(category) = options.category.filter(|category| !category.is_empty()) {
+        run["automationDetails"] = json!({ "id": category });
+    }
     if let Some(taxonomy) = taxonomy {
         run["taxonomies"] = json!([taxonomy]);
     }
@@ -118,6 +163,10 @@ fn rule(info: &RuleInfo) -> Value {
     if let Some(cwe) = info.cwe {
         properties.insert("cwe".to_owned(), Value::from(cwe));
     }
+    properties.insert(
+        "security-severity".to_owned(),
+        Value::String(severity_score(info.severity).to_owned()),
+    );
 
     let mut descriptor = json!({
         "id": info.id,
@@ -282,6 +331,15 @@ fn fixes(finding: &Finding) -> Value {
     }])
 }
 
+/// The GitHub code-scanning severity score for a rule severity.
+const fn severity_score(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "8.0",
+        Severity::Warning => "5.0",
+        Severity::Info => "1.0",
+    }
+}
+
 const fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => "error",
@@ -291,143 +349,4 @@ const fn level(severity: Severity) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use plut_core::{Confidence, Finding, Severity, Span, TextEdit, TraceStep, TraceStepKind};
-    use serde_json::Value;
-
-    use super::{RuleInfo, render_with_rules};
-
-    fn report() -> Value {
-        let finding = Finding {
-            rule: "GB201".to_owned(),
-            severity: Severity::Error,
-            confidence: Confidence::High,
-            cwe: Some(94),
-            path: "src/Admin.server.luau".into(),
-            line: 2,
-            column: 1,
-            span: Span::new(10, 20),
-            message: "loadstring".to_owned(),
-            context_hash: Some("0f0f".to_owned()),
-            ..Default::default()
-        };
-        let info = RuleInfo {
-            id: "GB201".to_owned(),
-            name: "loadstring-computed-string".to_owned(),
-            summary: "loadstring called with a computed string".to_owned(),
-            severity: Severity::Error,
-            confidence: Confidence::High,
-            cwe: Some(94),
-        };
-
-        let text = render_with_rules(&[finding], &[info]).expect("sarif");
-        serde_json::from_str(&text).expect("json")
-    }
-
-    #[test]
-    fn includes_rule_metadata_and_confidence() {
-        let document = report();
-        let rule = &document["runs"][0]["tool"]["driver"]["rules"][0];
-
-        assert_eq!(rule["name"], "loadstring-computed-string");
-        assert_eq!(
-            rule["shortDescription"]["text"],
-            "loadstring called with a computed string"
-        );
-        assert_eq!(rule["properties"]["confidence"], "high");
-        assert_eq!(rule["properties"]["cwe"].as_u64(), Some(94));
-        assert_eq!(rule["relationships"][0]["target"]["id"], "94");
-        assert_eq!(rule["relationships"][0]["kinds"][0], "superset");
-    }
-
-    #[test]
-    fn includes_fingerprints_and_taxonomy() {
-        let document = report();
-        let run = &document["runs"][0];
-        let finding = &run["results"][0];
-
-        assert_eq!(finding["ruleIndex"].as_u64(), Some(0));
-        assert_eq!(
-            finding["partialFingerprints"]["primaryLocationLineHash"],
-            "0f0f"
-        );
-        assert_eq!(finding["taxa"][0]["id"], "94");
-        assert_eq!(run["taxonomies"][0]["name"], "CWE");
-        assert_eq!(run["taxonomies"][0]["taxa"][0]["name"], "CWE-94");
-    }
-
-    #[test]
-    fn a_trace_becomes_a_code_flow() {
-        let finding = Finding {
-            rule: "GB110".to_owned(),
-            path: "Shop.server.luau".into(),
-            line: 7,
-            column: 2,
-            span: Span::new(50, 60),
-            message: "a number reaches DataStore".to_owned(),
-            trace: vec![
-                TraceStep {
-                    kind: TraceStepKind::Source,
-                    path: "Shop.server.luau".into(),
-                    line: 3,
-                    column: 2,
-                    span: Span::new(10, 20),
-                    label: "parameter 'amount'".to_owned(),
-                },
-                TraceStep {
-                    kind: TraceStepKind::Sink,
-                    path: "Shop.server.luau".into(),
-                    line: 7,
-                    column: 2,
-                    span: Span::new(50, 60),
-                    label: "DataStore.SetAsync".to_owned(),
-                },
-            ],
-            ..Default::default()
-        };
-
-        let text = render_with_rules(&[finding], &[]).expect("sarif");
-        let document: Value = serde_json::from_str(&text).expect("json");
-        let locations =
-            &document["runs"][0]["results"][0]["codeFlows"][0]["threadFlows"][0]["locations"];
-
-        assert_eq!(
-            locations[0]["location"]["message"]["text"],
-            "parameter 'amount'"
-        );
-        assert_eq!(locations[1]["executionOrder"].as_u64(), Some(1));
-        assert_eq!(
-            locations[1]["location"]["physicalLocation"]["region"]["startLine"].as_u64(),
-            Some(7)
-        );
-    }
-
-    #[test]
-    fn an_edit_becomes_a_fix() {
-        let finding = Finding {
-            rule: "GB201".to_owned(),
-            path: "Admin.server.luau".into(),
-            edits: vec![TextEdit {
-                start: 10,
-                end: 20,
-                replacement: "loadstring = nil".to_owned(),
-            }],
-            ..Default::default()
-        };
-
-        let text = render_with_rules(&[finding], &[]).expect("sarif");
-        let document: Value = serde_json::from_str(&text).expect("json");
-        let replacement =
-            &document["runs"][0]["results"][0]["fixes"][0]["artifactChanges"][0]["replacements"][0];
-
-        assert_eq!(
-            replacement["deletedRegion"]["byteOffset"].as_u64(),
-            Some(10)
-        );
-        assert_eq!(
-            replacement["deletedRegion"]["byteLength"].as_u64(),
-            Some(10)
-        );
-        assert_eq!(replacement["insertedContent"]["text"], "loadstring = nil");
-    }
-}
+mod tests;
