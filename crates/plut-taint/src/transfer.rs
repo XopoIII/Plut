@@ -19,13 +19,14 @@ use crate::model::CallModel;
 use crate::state::{Binding, State};
 use crate::tags::Tags;
 
+mod assign;
 mod effects;
 mod lookup;
 mod ops;
 
+use assign::{assign_names, assign_variable};
 use effects::{apply_statement_effects, source_value};
-use lookup::lookup_key;
-use ops::{add_tag, binary, compound, join_with, maybe_payload, path_eq, retag, unary, with_tag};
+use ops::{add_tag, binary, join_with, maybe_payload, path_eq, retag, unary, with_tag};
 
 /// Apply one regular statement.
 pub fn statement(statement: &Stmt, state: &mut State) {
@@ -54,21 +55,16 @@ pub fn statement_with(statement: &Stmt, state: &mut State, model: &CallModel) {
         Stmt::Assignment(statement) => {
             let expressions: Vec<&Expression> = statement.expressions().iter().collect();
             for (index, variable) in statement.variables().iter().enumerate() {
-                let Some(binding) = condition::binding_of_var(variable) else {
-                    continue;
-                };
-                assign_expression(&binding, expressions.get(index).copied(), state, model);
+                assign_variable(variable, expressions.get(index).copied(), state, model);
             }
         }
         Stmt::CompoundAssignment(statement) => {
-            let Some(binding) = condition::binding_of_var(statement.lhs()) else {
-                return;
-            };
-            let current = state.get(&binding);
-            let right = expression_with(statement.rhs(), state, model);
-            state.assign(
-                &binding,
-                compound(current, right, statement.compound_operator()),
+            assign::assign_compound(
+                statement.lhs(),
+                statement.compound_operator(),
+                statement.rhs(),
+                state,
+                model,
             );
         }
         Stmt::FunctionCall(call) => {
@@ -90,53 +86,6 @@ pub fn last_with(statement: &LastStmt, state: &mut State, model: &CallModel) {
         for item in statement.returns() {
             let _ = expression_with(item, state, model);
         }
-    }
-}
-
-fn assign_names<'a>(
-    names: impl Iterator<Item = &'a plut_syntax::full_moon::tokenizer::TokenReference>,
-    values: impl Iterator<Item = &'a Expression>,
-    state: &mut State,
-    model: &CallModel,
-) {
-    let expressions: Vec<&Expression> = values.collect();
-
-    for (index, name) in names.enumerate() {
-        let binding = Binding::new(name.token().to_string());
-        assign_expression(&binding, expressions.get(index).copied(), state, model);
-    }
-}
-
-fn assign_expression(
-    target: &Binding,
-    source_expr: Option<&Expression>,
-    state: &mut State,
-    model: &CallModel,
-) {
-    let value = source_expr.map_or(TaintValue::CLEAN, |item| {
-        expression_with(item, state, model)
-    });
-    state.assign(target, value);
-
-    // Remember which key selected the object, so an ownership check on the object can
-    // protect a callee that only receives the key.
-    if let Some(key) = source_expr.and_then(lookup_key) {
-        state.set_selected_key(target, &key);
-        if state.is_sanitized(&key, crate::sanitizer::Sanitizer::OwnerKey) {
-            state.sanitize(target, crate::sanitizer::Sanitizer::Owner);
-        }
-    }
-
-    if let Some(source) = source_expr.and_then(condition::binding_of) {
-        state.copy_sanitizers(&source, target);
-    }
-
-    if source_expr.is_some_and(crate::sanitizer::filters_text_expression) {
-        state.sanitize(target, crate::sanitizer::Sanitizer::FilteredText);
-    }
-
-    if let Some(Expression::FunctionCall(call)) = source_expr {
-        apply_statement_effects(call, state, model);
     }
 }
 
@@ -184,6 +133,12 @@ fn variable_value(variable: &Var, state: &State, model: &CallModel) -> TaintValu
         return TaintValue::CLEAN;
     };
 
+    let mut container = match variable.prefix() {
+        plut_syntax::full_moon::ast::Prefix::Name(token) => {
+            Some(Binding::new(token.token().to_string()))
+        }
+        _ => None,
+    };
     let mut value = match variable.prefix() {
         plut_syntax::full_moon::ast::Prefix::Name(token) => {
             state.get(&Binding::new(token.token().to_string()))
@@ -198,6 +153,7 @@ fn variable_value(variable: &Var, state: &State, model: &CallModel) -> TaintValu
         match suffix {
             Suffix::Call(Call::AnonymousCall(args)) => {
                 value = join_with(value, arguments_value_with(args, state, model));
+                container = None;
             }
             Suffix::Call(Call::MethodCall(call)) => {
                 let name = call.name().token().to_string();
@@ -222,6 +178,12 @@ fn variable_value(variable: &Var, state: &State, model: &CallModel) -> TaintValu
                 } else {
                     value = join_with(value, arguments_value_with(call.args(), state, model));
                 }
+                container = None;
+            }
+            Suffix::Index(Index::Dot { name, .. }) => {
+                if let Some(current) = &container {
+                    container = Some(current.field(name.token().to_string().as_str()));
+                }
             }
             Suffix::Index(Index::Brackets {
                 expression: key_expression,
@@ -229,11 +191,33 @@ fn variable_value(variable: &Var, state: &State, model: &CallModel) -> TaintValu
             }) => {
                 let key = expression_with(key_expression, state, model);
                 value = index(value, key);
+                let literal = string_field_name(key_expression);
+                if literal.is_none()
+                    && let Some(current) = &container
+                {
+                    value = value.join(state.element(current));
+                }
+                container = match (container, literal) {
+                    (Some(current), Some(field)) => Some(current.field(&field)),
+                    _ => None,
+                };
             }
             _ => {}
         }
     }
     value
+}
+
+fn string_field_name(expression: &Expression) -> Option<String> {
+    let Expression::String(token) = expression else {
+        return None;
+    };
+    match token.token().token_type() {
+        plut_syntax::full_moon::tokenizer::TokenType::StringLiteral { literal, .. } => {
+            Some(literal.to_string())
+        }
+        _ => None,
+    }
 }
 
 /// A child lookup: `FindFirstChild`, `WaitForChild`, and their variants.

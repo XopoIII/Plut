@@ -8,6 +8,9 @@
   returns client-controlled data) and `propagators` (a call that writes taint into its
   result, an argument or a method receiver). `plut trace --models` prints every key, and
   the model runs through the taint engine and the project pass.
+- Taint is tracked per table field for table constructors and for writes with a dynamic
+  index key (`bucket[id] = value`); a clean sibling field stays clean when another field
+  is tainted.
 
 ## v2.21.0 - 2026-12-19
 

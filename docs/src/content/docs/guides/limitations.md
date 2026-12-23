@@ -74,6 +74,14 @@ Run context comes from filename suffixes (`.server.luau`, `.client.luau`) by def
 (or `--target luneblox` / `lute`) when the project is a Roblox project without a Rojo
 project file.
 
+## Table storage
+
+Field-sensitive table facts are local to one handler and its callees. A value stored
+below a dynamic key is kept as a conservative element fact for the container, so writing
+one tainted value and reading a clean sibling through a literal field stays quiet, but a
+read through a non-literal key sees the container's element taint. A value stored in one
+module and read back in another keeps the coarse container taint, not the exact field.
+
 ## What Plut is not
 
 It is not a formatter, a style linter or a type checker. `stylua` formats, `selene` lints
