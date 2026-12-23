@@ -55,6 +55,19 @@ fn includes_fingerprints_and_taxonomy() {
 
     assert_eq!(finding["ruleIndex"].as_u64(), Some(0));
     assert_eq!(
+        finding["locations"][0]["physicalLocation"]["region"]["byteOffset"].as_u64(),
+        Some(10)
+    );
+    assert_eq!(
+        finding["locations"][0]["physicalLocation"]["region"]["byteLength"].as_u64(),
+        Some(10)
+    );
+    assert!(
+        finding["locations"][0]["physicalLocation"]["region"]
+            .get("startOffset")
+            .is_none()
+    );
+    assert_eq!(
         finding["partialFingerprints"]["primaryLocationLineHash"],
         "0f0f"
     );

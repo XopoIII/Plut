@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- SARIF result and code-flow regions now use schema-defined `byteOffset`/`byteLength`
+  instead of `startOffset`/`endOffset`, so a trace-bearing SARIF log validates against the
+  SARIF 2.1.0 schema.
+
 ## v2.22.0 - 2026-12-24
 
 ### Fixed

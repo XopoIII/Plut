@@ -202,8 +202,8 @@ fn result(finding: &Finding, rule_index: &BTreeMap<&str, usize>) -> Value {
                 "region": {
                     "startLine": finding.line,
                     "startColumn": finding.column,
-                    "startOffset": finding.span.start,
-                    "endOffset": finding.span.end,
+                    "byteOffset": finding.span.start,
+                    "byteLength": finding.span.end.saturating_sub(finding.span.start),
                 }
             }
         }]),
@@ -286,8 +286,8 @@ fn code_flows(finding: &Finding) -> Value {
                         "region": {
                             "startLine": step.line,
                             "startColumn": step.column,
-                            "startOffset": step.span.start,
-                            "endOffset": step.span.end,
+                            "byteOffset": step.span.start,
+                            "byteLength": step.span.end.saturating_sub(step.span.start),
                         }
                     },
                     "message": { "text": step.label },
