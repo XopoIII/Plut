@@ -6,7 +6,11 @@
 
 #![expect(clippy::expect_used, reason = "test fixtures fail loudly")]
 
-use plut_core::{FileKind, RunContext, SourceFile};
+mod support;
+
+use std::collections::BTreeMap;
+
+use plut_core::{Dependency, FileKind, RunContext, SourceFile, TaintConfig};
 use plut_rules::gb110::Gb110;
 use plut_rules::gb111::Gb111;
 use plut_rules::gb112::Gb112;
@@ -15,10 +19,17 @@ use plut_rules::gb114::Gb114;
 use plut_rules::gb115::Gb115;
 use plut_rules::gb117::Gb117;
 use plut_rules::gb118::Gb118;
+use plut_rules::gb119::Gb119;
+use plut_rules::gb120;
+use plut_rules::gb906::Gb906;
 use plut_rules::{FileCtx, Rule};
 use plut_syntax::ParsedFile;
 
 fn count(rule: &dyn Rule, source: &str) -> usize {
+    count_with(rule, &[], source)
+}
+
+fn count_with(rule: &dyn Rule, dependencies: &[Dependency], source: &str) -> usize {
     let parsed = ParsedFile::parse(source).expect("case must parse");
     let file = SourceFile {
         path: "Case.server.luau".into(),
@@ -32,7 +43,7 @@ fn count(rule: &dyn Rule, source: &str) -> usize {
         file: &file,
         parsed: &parsed,
         call_model: &plut_taint::CallModel::EMPTY,
-        dependencies: &[],
+        dependencies,
     };
     rule.check(&ctx).len()
 }
@@ -172,5 +183,95 @@ fn gb118_ownership_guard() {
          \tlocal item = ServerStorage.Items:FindFirstChild(id)\n\
          \titem:Destroy()\n\
          end)",
+    );
+}
+
+#[test]
+fn gb111_trivial_is_a_guard_removal() {
+    pair(
+        &Gb111,
+        "class narrowing",
+        "Remote.OnServerEvent:Connect(function(player, item)\n\
+         \tif typeof(item) ~= \"Instance\" or not item:IsA(\"BasePart\") or not item:IsDescendantOf(workspace.Drops) then return end\n\
+         \titem:Destroy()\n\
+         end)",
+        "Remote.OnServerEvent:Connect(function(player, item)\n\
+         \tif typeof(item) ~= \"Instance\" or not item:IsA(\"Instance\") or not item:IsDescendantOf(workspace.Drops) then return end\n\
+         \titem:Destroy()\n\
+         end)",
+    );
+}
+
+#[test]
+fn gb119_text_filter_removal() {
+    pair(
+        &Gb119,
+        "TextService filter",
+        "Remote.OnServerEvent:Connect(function(player, message)\n\
+         \tlocal result = TextService:FilterStringAsync(message, player.UserId)\n\
+         \tRemote:FireAllClients(result:GetNonChatStringForBroadcastAsync())\n\
+         end)",
+        "Remote.OnServerEvent:Connect(function(player, message)\n\
+         \tlocal text = message\n\
+         \tRemote:FireAllClients(text)\n\
+         end)",
+    );
+}
+
+#[test]
+fn gb906_clamp_guard_removal() {
+    let dependencies = [Dependency {
+        name: "loleris/profileservice".to_owned(),
+        version: None,
+    }];
+    let guarded = "Remote.OnServerEvent:Connect(function(player, amount)\n\
+                   \tlocal profile = Profiles[player]\n\
+                   \tprofile.Data.coins = math.clamp(amount, 0, 100)\n\
+                   end)";
+    let naked = "Remote.OnServerEvent:Connect(function(player, amount)\n\
+                 \tlocal profile = Profiles[player]\n\
+                 \tprofile.Data.coins = amount\n\
+                 end)";
+    assert_eq!(count_with(&Gb906, &dependencies, guarded), 0);
+    assert_eq!(count_with(&Gb906, &dependencies, naked), 1);
+}
+
+#[test]
+fn gb120_configured_sanitizer_removal() {
+    let guarded = support::fixture(
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tServices.handle(isValid(amount))\n\
+         end)",
+        "return {}",
+    );
+    let naked = support::fixture(
+        "Remote.OnServerEvent:Connect(function(player, amount)\n\
+         \tServices.handle(amount)\n\
+         end)",
+        "return {}",
+    );
+    let switches = BTreeMap::from([("GB120".to_owned(), "on".to_owned())]);
+    let guarded_model = TaintConfig {
+        sinks: vec!["Services.handle".to_owned()],
+        sanitizers: vec!["isValid".to_owned()],
+        ..TaintConfig::default()
+    };
+    let naked_model = TaintConfig {
+        sinks: vec!["Services.handle".to_owned()],
+        ..TaintConfig::default()
+    };
+    assert_eq!(
+        gb120::check_project(
+            &guarded.project,
+            &guarded.sources,
+            &switches,
+            &guarded_model
+        )
+        .len(),
+        0
+    );
+    assert_eq!(
+        gb120::check_project(&naked.project, &naked.sources, &switches, &naked_model).len(),
+        1
     );
 }

@@ -20,6 +20,9 @@
 - A pinned Roblox API table (`crates/plut-rules/data/roblox-api.tsv`, generated from the
   pinned API dump) backs service lookup in `require` path resolution and class hierarchy
   checks, replacing the hand-maintained service list.
+- The paired mutation suite covers `GB119`, `GB906`, `GB120` and the `GB111` class check,
+  and a scheduled `cargo-mutants` job reports surviving `plut-taint` mutants as an
+  artifact without gating pull requests.
 - `plut triage add --rule <ID>` records the rule on a decision, and
   `plut precision --triage plut-triage.json` turns `accepted-risk` and `false-positive`
   decisions into the same per-rule precision table as `--labels` (entries without a rule are

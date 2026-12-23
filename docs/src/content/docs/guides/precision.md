@@ -57,3 +57,12 @@ because 100% precision on one finding is not a result.
 
 The interval is the Wilson score interval at 95%: it stays inside `0..=1` for the small
 samples a security corpus usually has, where the normal approximation does not.
+
+## Mutation checks and the recall boundary
+
+The reviewed labels measure precision on what the analyzer reported. The paired mutation
+tests (`cargo nextest run -p plut-rules --test mutation`) check the other direction on
+small fixtures: removing a guard or a filter must make the rule fire. The weekly
+`cargo-mutants` job mutates `plut-taint` and reports surviving mutants; it is a signal for
+missing tests, not a promise that the analyzer catches every vulnerable shape. Passing
+either check is not a proof of recall.
