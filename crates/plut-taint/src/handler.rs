@@ -24,6 +24,7 @@ use target::{Target, call_handler, is_server_invoke, target};
 
 use crate::cfg::Cfg;
 use crate::lattice::TaintValue;
+use crate::model::{CallModel, call_arguments, call_name};
 use crate::state::{Binding, State};
 use crate::tags::Tags;
 
@@ -86,10 +87,16 @@ impl Handler {
 /// Every server handler in the file: anonymous bodies and named functions.
 #[must_use]
 pub fn handlers(ast: &Ast) -> Vec<Handler> {
+    handlers_with(ast, &CallModel::EMPTY)
+}
+
+/// Every server handler, including callbacks registered through the project's model.
+#[must_use]
+pub fn handlers_with(ast: &Ast, model: &CallModel) -> Vec<Handler> {
     let mut definitions = Definitions::default();
     definitions.visit_ast(ast);
 
-    let mut visitor = Collect::default();
+    let mut visitor = Collect::new(model);
     visitor.visit_ast(ast);
 
     for name in std::mem::take(&mut visitor.named) {
@@ -128,7 +135,13 @@ impl std::fmt::Display for HandlerTarget {
 /// Dotted and inline-`require` handler targets, which a single file cannot resolve.
 #[must_use]
 pub fn handler_paths(ast: &Ast) -> Vec<HandlerTarget> {
-    let mut visitor = Collect::default();
+    handler_paths_with(ast, &CallModel::EMPTY)
+}
+
+/// Handler targets, including callbacks registered through the project's model.
+#[must_use]
+pub fn handler_paths_with(ast: &Ast, model: &CallModel) -> Vec<HandlerTarget> {
+    let mut visitor = Collect::new(model);
     visitor.visit_ast(ast);
     visitor.paths
 }
@@ -146,14 +159,23 @@ pub fn named_target(expression: &Expression) -> Option<HandlerTarget> {
     }
 }
 
-#[derive(Default)]
-struct Collect {
+struct Collect<'a> {
     handlers: Vec<Handler>,
     named: Vec<String>,
     paths: Vec<HandlerTarget>,
+    model: &'a CallModel,
 }
 
-impl Collect {
+impl<'a> Collect<'a> {
+    fn new(model: &'a CallModel) -> Self {
+        Self {
+            handlers: Vec::new(),
+            named: Vec::new(),
+            paths: Vec::new(),
+            model,
+        }
+    }
+
     fn push(&mut self, body: &FunctionBody, skip: usize) {
         let params = body
             .parameters()
@@ -179,9 +201,16 @@ impl Collect {
     }
 }
 
-impl Visitor for Collect {
+impl Visitor for Collect<'_> {
     fn visit_function_call(&mut self, call: &FunctionCall) {
         if let Some(target) = call_handler(call) {
+            self.found(target);
+            return;
+        }
+        if self.model.matches_handler(&call_name(call))
+            && let Some(argument) = call_arguments(call).last()
+            && let Some(target) = target(argument)
+        {
             self.found(target);
         }
     }
@@ -196,7 +225,7 @@ impl Visitor for Collect {
     }
 }
 
-impl Collect {
+impl Collect<'_> {
     fn found(&mut self, target: Target<'_>) {
         match target {
             Target::Body(body) => self.push(body, 1),

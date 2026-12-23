@@ -65,12 +65,16 @@ pub fn check_project(
         return Vec::new();
     };
 
-    crate::flow::run(
+    let call_model = crate::call_model::from_config(model);
+    crate::flow::run_model(
         project,
         sources,
-        |ctx, node, state, _guarded, _origins| sink(ctx, node, state, &sinks, &sanitizers),
+        |ctx, node, state, _guarded, _origins| {
+            sink(ctx, node, state, &sinks, &sanitizers, &call_model)
+        },
         None,
         false,
+        &call_model,
     )
 }
 
@@ -80,6 +84,7 @@ fn sink(
     state: &State,
     sinks: &[Selector],
     sanitizers: &[Selector],
+    call_model: &plut_taint::CallModel,
 ) -> Vec<Finding> {
     let Node::Stmt(Stmt::FunctionCall(call)) = node else {
         return Vec::new();
@@ -99,7 +104,7 @@ fn sink(
             let Some(argument) = arguments.get(index) else {
                 continue;
             };
-            if !is_untrusted(argument, state, sanitizers) {
+            if !is_untrusted(argument, state, sanitizers, call_model) {
                 continue;
             }
             return vec![build(ctx, call, argument, selector, index)];
@@ -110,8 +115,14 @@ fn sink(
 }
 
 /// Whether the expression carries taint and no configured sanitizer wraps it.
-fn is_untrusted(expression: &Expression, state: &State, sanitizers: &[Selector]) -> bool {
-    !is_sanitized(expression, sanitizers) && transfer::expression(expression, state).is_tainted()
+fn is_untrusted(
+    expression: &Expression,
+    state: &State,
+    sanitizers: &[Selector],
+    call_model: &plut_taint::CallModel,
+) -> bool {
+    !is_sanitized(expression, sanitizers)
+        && transfer::expression_with(expression, state, call_model).is_tainted()
 }
 
 fn is_sanitized(expression: &Expression, sanitizers: &[Selector]) -> bool {

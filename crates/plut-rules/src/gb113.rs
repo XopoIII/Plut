@@ -48,7 +48,7 @@ impl Rule for Gb113 {
         }
 
         let mut out = Vec::new();
-        for handler in plut_taint::handlers(&ctx.parsed.ast) {
+        for handler in plut_taint::handlers_with(&ctx.parsed.ast, ctx.call_model) {
             events::analyze_body(handler.body.block(), ctx, false, &mut out);
         }
         out

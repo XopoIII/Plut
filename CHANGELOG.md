@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `[taint]` accepts `handlers` (a project callback registration), `sources` (a call that
+  returns client-controlled data) and `propagators` (a call that writes taint into its
+  result, an argument or a method receiver). `plut trace --models` prints every key, and
+  the model runs through the taint engine and the project pass.
+
 ## v2.21.0 - 2026-12-19
 
 ### Added

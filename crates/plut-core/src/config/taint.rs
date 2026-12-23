@@ -1,10 +1,11 @@
-//! `[taint]`: project-specific sinks and sanitizers.
+//! `[taint]`: project-specific handlers, sources, propagators, sinks and sanitizers.
 //!
 //! A selector names a call path and, optionally, one argument or the return value:
 //!
 //! - `Name` matches any tainted argument of the call;
 //! - `Name:param:N` matches argument `N`, counting from one;
-//! - `Name:return` matches the call's result, for a sanitizer.
+//! - `Name:return` matches the call's result, for a sanitizer or source;
+//! - `Name:receiver` matches the method receiver, for a propagator.
 //!
 //! A path matches the full dotted path (`Services.handle`), the method (`handle`) or
 //! the path alone (`Services`), case-insensitively, like `[trace] sinks`.
@@ -20,6 +21,8 @@ pub enum Selector {
     Argument(String, usize),
     /// The call's return value.
     Return(String),
+    /// The method receiver of the call.
+    Receiver(String),
 }
 
 impl Selector {
@@ -36,6 +39,11 @@ impl Selector {
                 .then(|| Self::Return(name.to_owned()));
         }
 
+        if let Some(name) = text.strip_suffix(":receiver") {
+            return (!name.is_empty() && !name.contains(':'))
+                .then(|| Self::Receiver(name.to_owned()));
+        }
+
         if let Some((name, index)) = text.rsplit_once(":param:") {
             let index: usize = index.parse().ok()?;
             return (index > 0 && !name.is_empty() && !name.contains(':'))
@@ -49,7 +57,10 @@ impl Selector {
     #[must_use]
     pub fn path(&self) -> &str {
         match self {
-            Self::Any(path) | Self::Argument(path, _) | Self::Return(path) => path,
+            Self::Any(path)
+            | Self::Argument(path, _)
+            | Self::Return(path)
+            | Self::Receiver(path) => path,
         }
     }
 
@@ -58,7 +69,7 @@ impl Selector {
     pub fn argument(&self) -> Option<usize> {
         match self {
             Self::Argument(_, index) => Some(index - 1),
-            Self::Any(_) | Self::Return(_) => None,
+            Self::Any(_) | Self::Return(_) | Self::Receiver(_) => None,
         }
     }
 
@@ -84,6 +95,15 @@ fn matches_path(selector: &str, path: &[String]) -> bool {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct TaintConfig {
+    /// Calls that register a remote handler: the last argument is the callback.
+    ///
+    /// The callback's first parameter is the player; every later parameter is
+    /// client-controlled, like the built-in `OnServerEvent` shape.
+    pub handlers: Vec<String>,
+    /// Calls whose result is client-controlled.
+    pub sources: Vec<String>,
+    /// Calls that pass taint through: result, argument or method receiver.
+    pub propagators: Vec<String>,
     /// Calls whose tainted arguments `GB120` reports.
     pub sinks: Vec<String>,
     /// Calls whose result is safe even when an argument is tainted.
@@ -94,34 +114,92 @@ impl TaintConfig {
     /// Whether nothing is configured.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.sinks.is_empty() && self.sanitizers.is_empty()
+        self.handlers.is_empty()
+            && self.sources.is_empty()
+            && self.propagators.is_empty()
+            && self.sinks.is_empty()
+            && self.sanitizers.is_empty()
+    }
+
+    /// The configured handlers, validated as dotted call paths.
+    pub fn handler_paths(&self) -> Result<Vec<String>, String> {
+        self.handlers
+            .iter()
+            .map(|entry| {
+                let entry = entry.trim();
+                let valid = !entry.is_empty()
+                    && entry.split('.').all(|part| {
+                        !part.is_empty()
+                            && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    });
+                if valid {
+                    Ok(entry.to_owned())
+                } else {
+                    Err(format!(
+                        "[taint] handlers: '{entry}' is not a dotted Name such as MyNet.On"
+                    ))
+                }
+            })
+            .collect()
+    }
+
+    /// The configured sources, parsed. Only `Name` and `Name:return` are accepted.
+    pub fn source_selectors(&self) -> Result<Vec<Selector>, String> {
+        parse_all("sources", &self.sources, |selector| {
+            matches!(selector, Selector::Any(_) | Selector::Return(_))
+        })
+    }
+
+    /// The configured propagators, parsed.
+    pub fn propagator_selectors(&self) -> Result<Vec<Selector>, String> {
+        parse_all("propagators", &self.propagators, |_| true)
     }
 
     /// The configured sinks, parsed.
     pub fn sink_selectors(&self) -> Result<Vec<Selector>, String> {
-        parse_all("sinks", &self.sinks)
+        parse_all("sinks", &self.sinks, |selector| {
+            !matches!(selector, Selector::Receiver(_))
+        })
     }
 
     /// The configured sanitizers, parsed.
     pub fn sanitizer_selectors(&self) -> Result<Vec<Selector>, String> {
-        parse_all("sanitizers", &self.sanitizers)
+        parse_all("sanitizers", &self.sanitizers, |selector| {
+            !matches!(selector, Selector::Receiver(_))
+        })
     }
 
     /// Check every entry, so an invalid selector fails at load, not silently.
     pub fn validate(&self) -> Result<(), String> {
+        self.handler_paths()?;
+        self.source_selectors()?;
+        self.propagator_selectors()?;
         self.sink_selectors()?;
         self.sanitizer_selectors()?;
         Ok(())
     }
 }
 
-fn parse_all(key: &str, entries: &[String]) -> Result<Vec<Selector>, String> {
+fn parse_all(
+    key: &str,
+    entries: &[String],
+    allowed: impl Fn(&Selector) -> bool,
+) -> Result<Vec<Selector>, String> {
     entries
         .iter()
         .map(|entry| {
-            Selector::parse(entry).ok_or_else(|| {
-                format!("[taint] {key}: '{entry}' is not Name, Name:param:N or Name:return")
-            })
+            let selector = Selector::parse(entry).ok_or_else(|| {
+                format!(
+                    "[taint] {key}: '{entry}' is not Name, Name:param:N, Name:return or Name:receiver"
+                )
+            })?;
+            if allowed(&selector) {
+                Ok(selector)
+            } else {
+                Err(format!(
+                    "[taint] {key}: '{entry}' is not accepted for this key"
+                ))
+            }
         })
         .collect()
 }
@@ -162,18 +240,55 @@ mod tests {
     }
 
     #[test]
+    fn a_receiver_is_its_own_shape() {
+        assert_eq!(
+            Selector::parse("set:receiver"),
+            Some(Selector::Receiver("set".to_owned()))
+        );
+    }
+
+    #[test]
     fn the_config_validates_every_entry() {
         let config = TaintConfig {
             sinks: vec!["Services.handle".to_owned()],
             sanitizers: vec!["isValid".to_owned()],
+            ..TaintConfig::default()
         };
         assert!(config.validate().is_ok());
 
         let config = TaintConfig {
             sinks: vec!["not a selector:".to_owned()],
             sanitizers: Vec::new(),
+            ..TaintConfig::default()
         };
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn sources_reject_argument_and_receiver_and_handlers_reject_bad_paths() {
+        let sources = TaintConfig {
+            sources: vec!["read:param:1".to_owned()],
+            ..TaintConfig::default()
+        };
+        assert!(sources.validate().is_err());
+
+        let propagator = TaintConfig {
+            propagators: vec!["set:receiver".to_owned()],
+            ..TaintConfig::default()
+        };
+        assert!(propagator.validate().is_ok());
+
+        let handler = TaintConfig {
+            handlers: vec!["My Net".to_owned()],
+            ..TaintConfig::default()
+        };
+        assert!(handler.validate().is_err());
+
+        let handler = TaintConfig {
+            handlers: vec!["MyNet.On".to_owned()],
+            ..TaintConfig::default()
+        };
+        assert!(handler.validate().is_ok());
     }
 
     #[test]

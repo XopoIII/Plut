@@ -19,7 +19,7 @@ use plut_syntax::full_moon::ast::{
 };
 use plut_syntax::full_moon::node::Node as NodeTrait;
 use plut_taint::{
-    Binding, Cfg, Node, Sanitizer, State, Tags, TaintValue, condition, handlers, transfer,
+    Binding, Cfg, Node, Sanitizer, State, Tags, TaintValue, condition, handlers_with, transfer,
 };
 
 use crate::{ContextMask, FileCtx, Rule, RuleMeta, finding, with_remediation};
@@ -64,14 +64,14 @@ impl Rule for Gb118 {
         let body_sanitizers = without_owner(&sanitizers);
         let mut out: Vec<Finding> = Vec::new();
 
-        for handler in handlers(&ctx.parsed.ast) {
+        for handler in handlers_with(&ctx.parsed.ast, ctx.call_model) {
             if crate::guard::has_ownership_check(&handler.body, &body_sanitizers) {
                 continue;
             }
 
             let player = handler.player.clone().map(Binding::new);
             let cfg = Cfg::build_with_player(handler.body.block(), player);
-            let states = cfg.analyze(handler.initial_state());
+            let states = cfg.analyze_with(handler.initial_state(), ctx.call_model);
 
             for (id, state) in states.iter().enumerate() {
                 let Some(state) = state else {
@@ -98,17 +98,29 @@ pub fn check_project(
     sources: &[(SourceFile, plut_syntax::LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_project_with(project, sources, switches, &plut_taint::CallModel::EMPTY)
+}
+
+/// Follow a handler with the project call model.
+#[must_use]
+pub fn check_project_with(
+    project: &plut_core::Project,
+    sources: &[(SourceFile, plut_syntax::LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
 
     let sanitizers: Vec<String> = SANITIZERS.iter().map(|name| (*name).to_owned()).collect();
-    let mut out = crate::flow::run(
+    let mut out = crate::flow::run_model(
         project,
         sources,
         |ctx, node, state, guarded, _origins| project_sink(ctx, node, state, guarded),
         Some(&sanitizers),
         true,
+        model,
     );
     out.sort_by(|left, right| {
         left.path

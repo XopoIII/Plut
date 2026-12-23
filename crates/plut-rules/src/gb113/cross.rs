@@ -227,6 +227,7 @@ fn analyze(
     let ctx = FileCtx {
         file: &item.source,
         parsed: &item.parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     analyze_body(body.block(), &ctx, locked, out);

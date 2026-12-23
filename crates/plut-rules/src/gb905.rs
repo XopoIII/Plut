@@ -195,6 +195,7 @@ mod tests {
         let ctx = FileCtx {
             file: &file,
             parsed: &parsed,
+            call_model: &plut_taint::CallModel::EMPTY,
             dependencies: &dependencies,
         };
         Gb905.check(&ctx).len()
@@ -397,6 +398,7 @@ mod tests {
         let ctx = FileCtx {
             file: &file,
             parsed: &parsed,
+            call_model: &plut_taint::CallModel::EMPTY,
             dependencies: &[],
         };
         assert!(Gb905.check(&ctx).is_empty());

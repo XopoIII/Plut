@@ -51,9 +51,9 @@ impl Rule for Gb111 {
         }
 
         let mut out = Vec::new();
-        for handler in plut_taint::handlers(&ctx.parsed.ast) {
+        for handler in plut_taint::handlers_with(&ctx.parsed.ast, ctx.call_model) {
             let cfg = Cfg::build(handler.body.block());
-            let states = cfg.analyze(handler.initial_state());
+            let states = cfg.analyze_with(handler.initial_state(), ctx.call_model);
 
             for (id, state) in states.iter().enumerate() {
                 let Some(state) = state.as_ref() else {
@@ -89,16 +89,28 @@ pub fn check_project(
     sources: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_project_with(project, sources, switches, &plut_taint::CallModel::EMPTY)
+}
+
+/// Follow a handler with the project call model.
+#[must_use]
+pub fn check_project_with(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
 
-    crate::flow::run(
+    crate::flow::run_model(
         project,
         sources,
         |ctx, node, state, guarded, _origins| project_sink(ctx, node, state, guarded),
         None,
         false,
+        model,
     )
 }
 
@@ -283,6 +295,7 @@ mod tests {
         let ctx = FileCtx {
             file: &file,
             parsed: &parsed,
+            call_model: &plut_taint::CallModel::EMPTY,
             dependencies: &[],
         };
         Gb111.check(&ctx).len()

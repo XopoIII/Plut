@@ -39,6 +39,7 @@ fn findings(rule: &dyn Rule, source: &str) -> Vec<Finding> {
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     rule.check(&ctx)

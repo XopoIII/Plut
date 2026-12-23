@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use plut_core::{Confidence, Finding, Project, Severity, SourceFile};
 use plut_syntax::LexedFile;
 use plut_syntax::full_moon::ast::Stmt;
-use plut_taint::{Binding, Cfg, Node, State, handlers};
+use plut_taint::{Binding, Cfg, Node, State, handlers_with};
 
 use crate::{ContextMask, FileCtx, Rule, RuleMeta, TargetMask, finding};
 
@@ -48,12 +48,12 @@ impl Rule for Gb119 {
         }
 
         let mut out = Vec::new();
-        for handler in handlers(&ctx.parsed.ast) {
+        for handler in handlers_with(&ctx.parsed.ast, ctx.call_model) {
             let cfg = Cfg::build_with_player(
                 handler.body.block(),
                 handler.player.clone().map(Binding::new),
             );
-            let states = cfg.analyze(handler.initial_state());
+            let states = cfg.analyze_with(handler.initial_state(), ctx.call_model);
 
             for (id, state) in states.iter().enumerate() {
                 let Some(state) = state else {
@@ -89,16 +89,28 @@ pub fn check_project(
     sources: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_project_with(project, sources, switches, &plut_taint::CallModel::EMPTY)
+}
+
+/// Follow a handler with the project call model.
+#[must_use]
+pub fn check_project_with(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
 
-    crate::flow::run(
+    crate::flow::run_model(
         project,
         sources,
         |ctx, node, state, _guarded, _origins| report(ctx, node, state).into_iter().collect(),
         None,
         false,
+        model,
     )
 }
 

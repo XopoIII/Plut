@@ -101,6 +101,7 @@ mod tests {
         let ctx = FileCtx {
             file: &file,
             parsed: &parsed,
+            call_model: &plut_taint::CallModel::EMPTY,
             dependencies: &[],
         };
         Gb402.check(&ctx).len()

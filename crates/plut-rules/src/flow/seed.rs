@@ -6,7 +6,7 @@ use plut_core::TraceStep;
 use plut_syntax::full_moon::ast::FunctionBody;
 use plut_syntax::full_moon::node::Node as _;
 use plut_syntax::full_moon::tokenizer::Position;
-use plut_taint::State;
+use plut_taint::{CallModel, State};
 
 use crate::gb113::cross;
 
@@ -19,6 +19,7 @@ pub(super) fn seed_handlers(
     queue: &mut VecDeque<Work>,
     origins: &mut Vec<Origin>,
     body_ownership: Option<&[String]>,
+    model: &CallModel,
 ) {
     let mut seen: BTreeSet<Key> = BTreeSet::new();
 
@@ -27,7 +28,7 @@ pub(super) fn seed_handlers(
             continue;
         };
 
-        for handler in plut_taint::handlers(&item.parsed.ast) {
+        for handler in plut_taint::handlers_with(&item.parsed.ast, model) {
             let guarded = body_ownership.is_some_and(|sanitizers| {
                 crate::guard::has_ownership_check(&handler.body, sanitizers)
             });
@@ -48,7 +49,7 @@ pub(super) fn seed_handlers(
             enqueue(file, handler, guarded, origins, path, seeds, queue);
         }
 
-        for path in plut_taint::handler_paths(&item.parsed.ast) {
+        for path in plut_taint::handler_paths_with(&item.parsed.ast, model) {
             let Some((target, function)) = cross::resolve_handler(data, fields, file, &path) else {
                 continue;
             };

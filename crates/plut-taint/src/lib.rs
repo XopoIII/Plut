@@ -17,6 +17,7 @@ pub mod condition;
 pub mod graph;
 pub mod handler;
 pub mod lattice;
+pub mod model;
 pub mod sanitizer;
 pub mod solver;
 pub mod state;
@@ -26,8 +27,12 @@ pub mod transfer;
 pub use cfg::{Cfg, Node};
 pub use condition::{ConditionFacts, facts};
 pub use graph::{Edge, FlowGraph, NodeId};
-pub use handler::{Handler, HandlerTarget, handler_paths, handlers, named_target};
+pub use handler::{
+    Handler, HandlerTarget, handler_paths, handler_paths_with, handlers, handlers_with,
+    named_target,
+};
 pub use lattice::{Taint, TaintValue};
+pub use model::CallModel;
 pub use sanitizer::{
     Sanitizer, SanitizerFact, SanitizerSet, SanitizerUse, filters_text, filters_text_expression,
 };

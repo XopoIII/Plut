@@ -22,6 +22,7 @@ fn check(rule: &dyn Rule, source: &str) -> usize {
     let ctx = crate::FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     rule.check(&ctx).len()
@@ -32,6 +33,7 @@ fn check_with(rule: &dyn Rule, source: &str, semantics: &SemanticsConfig) -> usi
     let ctx = crate::FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     rule.check_with(&ctx, semantics).len()

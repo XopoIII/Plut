@@ -30,6 +30,7 @@ fn gb101_fires_once_on_compiled_roblox_ts() {
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
 

@@ -21,7 +21,7 @@ use plut_syntax::full_moon::ast::{
 use plut_syntax::full_moon::node::Node as _;
 use plut_syntax::full_moon::tokenizer::Position;
 use plut_syntax::full_moon::visitors::{Visit, Visitor};
-use plut_taint::{Cfg, Node, State, TaintValue, transfer};
+use plut_taint::{CallModel, Cfg, Node, State, TaintValue, transfer};
 
 use crate::FileCtx;
 use crate::gb103::resolve;
@@ -138,21 +138,23 @@ struct Pass<'a> {
     fields: &'a BTreeMap<String, usize>,
     body_ownership: Option<&'a [String]>,
     summaries: Option<&'a Summaries>,
+    call_model: &'a CallModel,
 }
 
 /// Run `sink` over every node reachable from a remote handler. The sink returns the
 /// findings for one node; the caller keeps its own rule metadata and message.
-pub(crate) fn run<F>(
+pub(crate) fn run_model<F>(
     project: &Project,
     sources: &[(SourceFile, LexedFile)],
     sink: F,
     ownership: Option<&[String]>,
     summaries: bool,
+    model: &CallModel,
 ) -> Vec<Finding>
 where
     F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
 {
-    run_with_meta(project, sources, sink, ownership, summaries).0
+    run_with_meta(project, sources, sink, ownership, summaries, model).0
 }
 
 /// Run the walk and also return the handlers that seeded it.
@@ -162,6 +164,7 @@ pub(crate) fn run_with_meta<F>(
     mut sink: F,
     ownership: Option<&[String]>,
     summaries: bool,
+    model: &CallModel,
 ) -> (Vec<Finding>, Vec<Origin>)
 where
     F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
@@ -182,6 +185,7 @@ where
         &mut queue,
         &mut origins,
         body_ownership.as_deref(),
+        model,
     );
 
     let pass = Pass {
@@ -190,6 +194,7 @@ where
         fields: &fields,
         body_ownership: body_ownership.as_deref(),
         summaries: None,
+        call_model: model,
     };
 
     if !summaries {
@@ -243,7 +248,7 @@ fn calls_in_node(node: &Node<'_>) -> Vec<FunctionCall> {
 }
 
 /// The taint of every `return` in one function, joined into one summary.
-fn return_taint(cfg: &Cfg<'_>, states: &[Option<State>]) -> TaintValue {
+fn return_taint(cfg: &Cfg<'_>, states: &[Option<State>], model: &CallModel) -> TaintValue {
     let mut value = TaintValue::CLEAN;
     for (id, state) in states.iter().enumerate() {
         let Some(state) = state else {
@@ -251,7 +256,7 @@ fn return_taint(cfg: &Cfg<'_>, states: &[Option<State>]) -> TaintValue {
         };
         if let Node::Last(LastStmt::Return(ret)) = cfg.node(id) {
             for expression in ret.returns() {
-                value = value.join(transfer::expression(expression, state));
+                value = value.join(transfer::expression_with(expression, state, model));
             }
         }
     }

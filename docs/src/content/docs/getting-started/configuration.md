@@ -34,9 +34,17 @@ runtime = "luneblox"
 timeout = 60
 
 [taint]
-# Project-defined sinks and sanitizers for GB120.
-# An entry is Name, Name:param:N (one-based) or Name:return.
+# Project-defined trust boundary. Handlers are dotted call paths; the callback is
+# the last argument, its first parameter is the player and the rest come from the client.
+handlers = ["MyNet.Register"]
+# Calls whose result is client-controlled: Name or Name:return.
+sources = ["ReadInput:return"]
+# Calls that pass taint through: Name, Name:param:N (the written argument),
+# Name:return (the result) or Name:receiver (the method receiver).
+propagators = ["table.insert:param:1", "set:receiver"]
+# Calls whose tainted arguments GB120 reports: Name or Name:param:N.
 sinks = ["Services.handle", "Profile.add:param:2"]
+# Calls whose result is safe: Name or Name:return.
 sanitizers = ["isValid"]
 
 [rules]
@@ -52,10 +60,11 @@ sanitizers = ["owner", "vehicletokens", "isdescendantof"]
 `[custom]` is optional. A project without a rules directory never starts the runtime; see
 [Custom rules](/Plut/guides/custom-rules/).
 
-`[taint]` is optional and feeds `GB120`: a call listed as a sink is reported when a
-client-controlled value reaches it. An entry that is not `Name`, `Name:param:N` or
-`Name:return` fails the run at load (exit `3`), never silently. See
-[GB120](/Plut/rules/gb120/) for the grammar and `plut trace --models` for the effective
+`[taint]` is optional. `handlers`, `sources` and `propagators` extend the taint engine
+for every analysis pass; `sinks` and `sanitizers` feed `GB120` and the trace. Each key
+has its own allowed selectors (`Name`, `Name:param:N`, `Name:return`, `Name:receiver`),
+and an entry outside them fails the run at load (exit `3`), never silently. See
+[GB120](/Plut/rules/gb120/) for `GB120` and `plut trace --models` for the effective
 model.
 
 ## Rule switches

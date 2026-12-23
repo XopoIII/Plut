@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use plut_core::{Project, SourceFile};
 use plut_syntax::LexedFile;
 use plut_syntax::full_moon::ast::FunctionCall;
-use plut_taint::{Binding, Node, State, condition, transfer};
+use plut_taint::{Binding, CallModel, Node, State, condition, transfer};
 
 use crate::sink::is_modeled_sink_with;
 
@@ -33,6 +33,7 @@ pub(crate) fn coverage(
     project: &Project,
     sources: &[(SourceFile, LexedFile)],
     extra_sinks: &[String],
+    model: &CallModel,
 ) -> Coverage {
     let mut tainted: BTreeSet<usize> = BTreeSet::new();
     let mut reaching: BTreeSet<usize> = BTreeSet::new();
@@ -41,16 +42,17 @@ pub(crate) fn coverage(
         project,
         sources,
         |_ctx, node, state, _guarded, origins| {
-            if node_has_tainted_argument(node, state) {
+            if node_has_tainted_argument(node, state, model) {
                 tainted.extend(origins.iter().copied());
             }
-            if node_reaches_sink(node, state, extra_sinks) {
+            if node_reaches_sink(node, state, extra_sinks, model) {
                 reaching.extend(origins.iter().copied());
             }
             Vec::new()
         },
         None,
         true,
+        model,
     );
 
     Coverage {
@@ -64,23 +66,23 @@ pub(crate) fn coverage(
     }
 }
 
-fn node_has_tainted_argument(node: &Node<'_>, state: &State) -> bool {
+fn node_has_tainted_argument(node: &Node<'_>, state: &State, model: &CallModel) -> bool {
     calls_in_node(node)
         .iter()
-        .any(|call| call_has_tainted_argument(call, state))
+        .any(|call| call_has_tainted_argument(call, state, model))
 }
 
-fn node_reaches_sink(node: &Node<'_>, state: &State, extra: &[String]) -> bool {
+fn node_reaches_sink(node: &Node<'_>, state: &State, extra: &[String], model: &CallModel) -> bool {
     calls_in_node(node).iter().any(|call| {
         is_modeled_sink_with(call, extra)
-            && (call_has_tainted_argument(call, state) || receiver_tainted(call, state))
+            && (call_has_tainted_argument(call, state, model) || receiver_tainted(call, state))
     })
 }
 
-fn call_has_tainted_argument(call: &FunctionCall, state: &State) -> bool {
+fn call_has_tainted_argument(call: &FunctionCall, state: &State, model: &CallModel) -> bool {
     call_arguments(call)
         .iter()
-        .any(|argument| transfer::expression(argument, state).is_tainted())
+        .any(|argument| transfer::expression_with(argument, state, model).is_tainted())
 }
 
 fn receiver_tainted(call: &FunctionCall, state: &State) -> bool {

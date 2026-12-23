@@ -113,6 +113,7 @@ pub fn check_project(
         let ctx = FileCtx {
             file: source,
             parsed: &item.parsed,
+            call_model: &plut_taint::CallModel::EMPTY,
             dependencies: &project.dependencies,
         };
 

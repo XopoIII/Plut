@@ -24,6 +24,7 @@ pub(crate) fn project(
     let mut findings = Vec::new();
     let mut modules = Vec::new();
     let mut hashes: BTreeMap<std::path::PathBuf, String> = BTreeMap::new();
+    let call_model = plut_rules::call_model::from_config(&config.taint);
     let collect_modules = targets.intersects(TargetMask::ROBLOX)
         && (plut_rules::gb103::enabled(switches)
             || plut_rules::gb905::enabled(switches)
@@ -59,6 +60,7 @@ pub(crate) fn project(
                 rules,
                 switches,
                 &config.semantics,
+                &call_model,
                 targets,
                 collect_modules,
                 cache.as_ref(),
@@ -81,7 +83,15 @@ pub(crate) fn project(
             .then(left.line.cmp(&right.line))
     });
 
-    project_rules(project, &modules, switches, config, targets, &mut findings);
+    project_rules(
+        project,
+        &modules,
+        switches,
+        config,
+        targets,
+        &call_model,
+        &mut findings,
+    );
 
     // One finding per rule and location. A project pass knows the source-to-sink path
     // that the per-file pass could not see, so a duplicate keeps the trace rather than
@@ -127,6 +137,7 @@ fn project_rules(
     switches: &BTreeMap<String, String>,
     config: &Config,
     targets: TargetMask,
+    call_model: &plut_taint::CallModel,
     findings: &mut Vec<Finding>,
 ) {
     let roblox = targets.intersects(TargetMask::ROBLOX);
@@ -137,19 +148,27 @@ fn project_rules(
         findings.extend(plut_rules::gb905::check(project, modules, switches));
     }
     if roblox && plut_rules::gb110::enabled(switches) {
-        findings.extend(plut_rules::gb110::check_project(project, modules, switches));
+        findings.extend(plut_rules::gb110::check_project_with(
+            project, modules, switches, call_model,
+        ));
     }
     if roblox && plut_rules::gb111::enabled(switches) {
-        findings.extend(plut_rules::gb111::check_project(project, modules, switches));
+        findings.extend(plut_rules::gb111::check_project_with(
+            project, modules, switches, call_model,
+        ));
     }
     if roblox && plut_rules::gb113::enabled(switches) {
         findings.extend(plut_rules::gb113::check(project, modules, switches));
     }
     if roblox && plut_rules::gb114::enabled(switches) {
-        findings.extend(plut_rules::gb114::check_project(project, modules, switches));
+        findings.extend(plut_rules::gb114::check_project_with(
+            project, modules, switches, call_model,
+        ));
     }
     if roblox && plut_rules::gb119::enabled(switches) {
-        findings.extend(plut_rules::gb119::check_project(project, modules, switches));
+        findings.extend(plut_rules::gb119::check_project_with(
+            project, modules, switches, call_model,
+        ));
     }
     findings.extend(taint_model(roblox, project, modules, switches, config));
     if roblox && plut_rules::gb906::enabled(switches) {
@@ -170,7 +189,9 @@ fn project_rules(
     if roblox && plut_rules::gb118::enabled(switches) {
         // The project pass follows the client-selected key into a required module.
         findings.retain(|finding| finding.rule != "GB118");
-        findings.extend(plut_rules::gb118::check_project(project, modules, switches));
+        findings.extend(plut_rules::gb118::check_project_with(
+            project, modules, switches, call_model,
+        ));
     }
     let mut specific = Vec::new();
     if roblox && plut_rules::gb902::enabled(switches) {
@@ -218,10 +239,11 @@ fn cache_key(
 ) -> String {
     let ids: Vec<&str> = rules.iter().map(|rule| rule.meta().id).collect();
     source_hash(&format!(
-        "{ids:?}|{switches:?}|{:?}|{:?}|{:?}|{dependencies:?}",
+        "{ids:?}|{switches:?}|{:?}|{:?}|{:?}|{:?}|{dependencies:?}",
         targets.targets(),
         config.semantics,
-        config.rule
+        config.rule,
+        config.taint
     ))
 }
 
@@ -242,6 +264,7 @@ fn analyze_file(
     rules: &[&dyn plut_rules::Rule],
     switches: &BTreeMap<String, String>,
     semantics: &plut_core::SemanticsConfig,
+    call_model: &plut_taint::CallModel,
     targets: TargetMask,
     collect_modules: bool,
     cache: Option<&crate::cache::Cache>,
@@ -287,6 +310,7 @@ fn analyze_file(
                 project,
                 rules,
                 semantics,
+                call_model,
                 collect_modules,
             },
             &mut findings,
@@ -312,6 +336,7 @@ struct LuauInput<'a> {
     project: &'a Project,
     rules: &'a [&'a dyn plut_rules::Rule],
     semantics: &'a plut_core::SemanticsConfig,
+    call_model: &'a plut_taint::CallModel,
     collect_modules: bool,
 }
 
@@ -326,6 +351,7 @@ fn luau(
         project,
         rules,
         semantics,
+        call_model,
         collect_modules,
     } = input;
     match ParsedFile::parse(source) {
@@ -334,6 +360,7 @@ fn luau(
             let ctx = FileCtx {
                 file,
                 parsed: &parsed,
+                call_model,
                 dependencies: &project.dependencies,
             };
 

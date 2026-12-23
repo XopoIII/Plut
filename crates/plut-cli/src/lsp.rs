@@ -153,6 +153,7 @@ impl Document {
             file: &file,
             parsed,
             dependencies: &[],
+            call_model: &plut_taint::CallModel::EMPTY,
         };
 
         let mut findings = Vec::new();

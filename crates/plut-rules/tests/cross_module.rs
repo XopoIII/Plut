@@ -282,6 +282,7 @@ fn gb120_reports_a_configured_sink() {
     let model = TaintConfig {
         sinks: vec!["Services.handle".to_owned()],
         sanitizers: Vec::new(),
+        ..TaintConfig::default()
     };
     let findings = gb120::check_project(&fixture.project, &fixture.sources, &switches, &model);
 
@@ -302,6 +303,7 @@ fn gb120_honours_a_configured_sanitizer() {
     let model = TaintConfig {
         sinks: vec!["Services.handle".to_owned()],
         sanitizers: vec!["isValid".to_owned()],
+        ..TaintConfig::default()
     };
     let findings = gb120::check_project(&fixture.project, &fixture.sources, &switches, &model);
 
@@ -321,6 +323,7 @@ fn gb120_reads_only_the_named_argument() {
     let second = TaintConfig {
         sinks: vec!["Services.handle:param:2".to_owned()],
         sanitizers: Vec::new(),
+        ..TaintConfig::default()
     };
     assert_eq!(
         gb120::check_project(&fixture.project, &fixture.sources, &switches, &second).len(),
@@ -330,6 +333,7 @@ fn gb120_reads_only_the_named_argument() {
     let first = TaintConfig {
         sinks: vec!["Services.handle:param:1".to_owned()],
         sanitizers: Vec::new(),
+        ..TaintConfig::default()
     };
     assert_eq!(
         gb120::check_project(&fixture.project, &fixture.sources, &switches, &first).len(),

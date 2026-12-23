@@ -13,6 +13,7 @@ use plut_syntax::full_moon::ast::{Block, ElseIf, Expression, LastStmt, Stmt};
 
 use crate::condition;
 use crate::graph::{FlowGraph, NodeId};
+use crate::model::CallModel;
 use crate::sanitizer::SanitizerFact;
 use crate::solver::solve;
 use crate::state::{Binding, State};
@@ -114,16 +115,22 @@ impl<'a> Cfg<'a> {
     /// Run the transfer function over the graph.
     #[must_use]
     pub fn analyze(&self, initial: State) -> Vec<Option<State>> {
+        self.analyze_with(initial, &CallModel::EMPTY)
+    }
+
+    /// Run the transfer function with the project call model.
+    #[must_use]
+    pub fn analyze_with(&self, initial: State, model: &CallModel) -> Vec<Option<State>> {
         solve(&self.graph, self.entry, initial, |node, state| {
-            self.transfer(node, state);
+            self.transfer(node, state, model);
         })
     }
 
     /// Apply the transfer function for one node.
-    fn transfer(&self, id: NodeId, state: &mut State) {
+    fn transfer(&self, id: NodeId, state: &mut State, model: &CallModel) {
         match self.node(id) {
             Node::Stmt(statement) => {
-                crate::transfer::statement(statement, state);
+                crate::transfer::statement_with(statement, state, model);
                 // `assert(condition)` throws when the condition is false, so every path
                 // that continues passed it. That is a sanitizer on the continuing path.
                 if let Stmt::FunctionCall(call) = statement
@@ -135,7 +142,7 @@ impl<'a> Cfg<'a> {
                     }
                 }
             }
-            Node::Last(statement) => crate::transfer::last(statement, state),
+            Node::Last(statement) => crate::transfer::last_with(statement, state, model),
             Node::ClearVars(names) => {
                 for name in names {
                     state.clear(&Binding::new(name.clone()));

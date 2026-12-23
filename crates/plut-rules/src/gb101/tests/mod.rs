@@ -21,6 +21,7 @@ pub(super) fn analyze(source: &str) -> Vec<plut_core::Finding> {
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     Gb101.check(&ctx)

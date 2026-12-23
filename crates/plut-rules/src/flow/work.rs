@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use plut_core::{Finding, TraceStep};
 use plut_syntax::full_moon::ast::{Expression, FunctionBody, FunctionCall};
-use plut_taint::{Binding, Cfg, Node, State, TaintValue, condition, transfer};
+use plut_taint::{Binding, CallModel, Cfg, Node, State, TaintValue, condition, transfer};
 
 use super::seed::{enqueue_closure, start};
 use super::{
@@ -46,15 +46,16 @@ where
             file: &item.source,
             parsed: &item.parsed,
             dependencies: &pass.project.dependencies,
+            call_model: pass.call_model,
         };
         if let Some(summaries) = pass.summaries {
             state.set_summaries(summaries.for_file(key.file));
         }
         let cfg = Cfg::build_with_player(body.block(), state.player().cloned());
-        let states = cfg.analyze(state);
+        let states = cfg.analyze_with(state, pass.call_model);
 
         if let Some(name) = &name {
-            collect_return(collected, key, name, &cfg, &states);
+            collect_return(collected, key, name, &cfg, &states, pass.call_model);
         }
 
         for (id, state) in states.iter().enumerate() {
@@ -68,6 +69,7 @@ where
                 origins: &origins,
                 state,
                 path: &path,
+                model: pass.call_model,
             };
 
             out.extend(emit_findings(sink.as_deref_mut(), &ctx, &cfg, id, &cursor));
@@ -94,6 +96,8 @@ struct Cursor<'a> {
     state: &'a State,
     /// The witness path from the handler to this body.
     path: &'a [TraceStep],
+    /// The project call model.
+    model: &'a CallModel,
 }
 
 /// Emit the findings for one CFG node, if a sink is installed.
@@ -136,8 +140,9 @@ fn collect_return(
     name: &str,
     cfg: &Cfg<'_>,
     states: &[Option<State>],
+    model: &CallModel,
 ) {
-    let returned = return_taint(cfg, states);
+    let returned = return_taint(cfg, states, model);
     collected
         .entry(key)
         .and_modify(|summary| summary.value = summary.value.join(returned))
@@ -256,7 +261,7 @@ fn seed_parameter(
     argument: &Expression,
     cursor: &Cursor<'_>,
 ) {
-    let taint = transfer::expression(argument, cursor.state);
+    let taint = transfer::expression_with(argument, cursor.state, cursor.model);
     if !taint.is_tainted() {
         return;
     }

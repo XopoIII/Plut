@@ -48,7 +48,7 @@ impl Rule for Gb112 {
         }
 
         let mut out = Vec::new();
-        for handler in plut_taint::handlers(&ctx.parsed.ast) {
+        for handler in plut_taint::handlers_with(&ctx.parsed.ast, ctx.call_model) {
             let mut collect = Collect::default();
             handler.body.block().visit(&mut collect);
 
@@ -320,6 +320,7 @@ mod tests {
         let ctx = FileCtx {
             file: &file,
             parsed: &parsed,
+            call_model: &plut_taint::CallModel::EMPTY,
             dependencies: &[],
         };
         Gb112.check(&ctx).len()

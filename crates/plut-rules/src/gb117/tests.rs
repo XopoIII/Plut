@@ -18,6 +18,7 @@ fn check(source: &str) -> usize {
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     Gb117.check(&ctx).len()
@@ -125,6 +126,7 @@ fn reads_the_configured_remote_and_sanitizer_names() {
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
 

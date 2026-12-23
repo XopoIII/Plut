@@ -15,7 +15,8 @@ use plut_syntax::full_moon::ast::{Call, Expression, FunctionArgs, FunctionCall, 
 use plut_syntax::full_moon::tokenizer::Position;
 use plut_syntax::full_moon::visitors::{Visit, Visitor};
 use plut_taint::{
-    Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths, handlers, transfer,
+    CallModel, Cfg, Node, Sanitizer, SanitizerSet, State, condition, handler_paths_with,
+    handlers_with, transfer,
 };
 
 use crate::color::{outln, theme};
@@ -55,6 +56,7 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
     for path in paths {
         let root = fs::canonicalize(&path).map_err(|_| plut_core::Error::NotFound(path.clone()))?;
         let config = Config::load(args.config.as_deref(), &root)?;
+        let call_model = plut_rules::call_model::from_config(&config.taint);
         let project = Project::load(&root, &config, None, !args.no_generate)?;
         let targets = crate::rules_cli::resolve_targets(
             &config,
@@ -79,10 +81,11 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
 
         if args.stats {
             let sources = load_sources(&project)?;
-            print_coverage(&plut_rules::trust_boundary_coverage(
+            print_coverage(&plut_rules::trust_boundary_coverage_with(
                 &project,
                 &sources,
                 &extra_sinks,
+                &call_model,
             ));
             continue;
         }
@@ -107,7 +110,7 @@ pub(crate) fn run(args: &Args) -> Result<(), plut_core::Error> {
                 continue;
             };
 
-            trace_handlers(&parsed, file, &extra_sinks);
+            trace_handlers(&parsed, file, &extra_sinks, &call_model);
         }
     }
 
@@ -157,9 +160,14 @@ fn print_coverage(coverage: &plut_rules::Coverage) {
     );
 }
 
-fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile, extra_sinks: &[String]) {
-    let found = handlers(&parsed.ast);
-    let targets = handler_paths(&parsed.ast);
+fn trace_handlers(
+    parsed: &ParsedFile,
+    file: &plut_core::SourceFile,
+    extra_sinks: &[String],
+    model: &CallModel,
+) {
+    let found = handlers_with(&parsed.ast, model);
+    let targets = handler_paths_with(&parsed.ast, model);
     if found.is_empty() && targets.is_empty() {
         return;
     }
@@ -205,14 +213,14 @@ fn trace_handlers(parsed: &ParsedFile, file: &plut_core::SourceFile, extra_sinks
         );
 
         let cfg = Cfg::build(handler.body.block());
-        let states = cfg.analyze(handler.initial_state());
+        let states = cfg.analyze_with(handler.initial_state(), model);
 
         for (id, state) in states.iter().enumerate() {
             let Some(state) = state else {
                 continue;
             };
             for call in calls_in_node(cfg.node(id)) {
-                print_call(parsed, &call, state, extra_sinks);
+                print_call(parsed, &call, state, extra_sinks, model);
             }
         }
     }
@@ -247,7 +255,13 @@ fn print_models(model: &plut_core::TaintConfig) {
         outln!("  {}", theme.paint(Role::Muted, false, "empty"));
         return;
     }
-    for (label, values) in [("sinks", &model.sinks), ("sanitizers", &model.sanitizers)] {
+    for (label, values) in [
+        ("handlers", &model.handlers),
+        ("sources", &model.sources),
+        ("propagators", &model.propagators),
+        ("sinks", &model.sinks),
+        ("sanitizers", &model.sanitizers),
+    ] {
         if !values.is_empty() {
             outln!(
                 "  {}: {}",
@@ -284,7 +298,13 @@ fn print_semantics(semantics: &plut_rules::SemanticsSummary) {
     line("log sinks", &semantics.log_sinks);
 }
 
-fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State, extra_sinks: &[String]) {
+fn print_call(
+    parsed: &ParsedFile,
+    call: &FunctionCall,
+    state: &State,
+    extra_sinks: &[String],
+    model: &CallModel,
+) {
     let path = condition::call_path(call);
     let method = last_method(call);
     let label = if path.is_empty() {
@@ -319,7 +339,7 @@ fn print_call(parsed: &ParsedFile, call: &FunctionCall, state: &State, extra_sin
     );
 
     for (index, argument) in arguments(call).iter().enumerate() {
-        let taint = transfer::expression(argument, state);
+        let taint = transfer::expression_with(argument, state, model);
         let sanitized = condition::binding_of(argument).map_or_else(
             || "n/a".to_owned(),
             |binding| {

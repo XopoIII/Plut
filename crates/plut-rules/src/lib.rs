@@ -2,6 +2,7 @@
 //! findings for one file. Rules never touch the filesystem and never panic on user input.
 
 pub mod blinknet;
+pub mod call_model;
 pub mod category;
 mod context;
 pub mod facts;
@@ -79,7 +80,18 @@ pub fn trust_boundary_coverage(
     sources: &[(SourceFile, plut_syntax::LexedFile)],
     extra_sinks: &[String],
 ) -> Coverage {
-    flow::coverage(project, sources, extra_sinks)
+    trust_boundary_coverage_with(project, sources, extra_sinks, &plut_taint::CallModel::EMPTY)
+}
+
+/// Cross-module trust-boundary coverage with the project call model.
+#[must_use]
+pub fn trust_boundary_coverage_with(
+    project: &plut_core::Project,
+    sources: &[(SourceFile, plut_syntax::LexedFile)],
+    extra_sinks: &[String],
+    model: &plut_taint::CallModel,
+) -> Coverage {
+    flow::coverage(project, sources, extra_sinks, model)
 }
 
 /// A read-only view of a standalone runtime's source and sink tables, for `plut trace`.
@@ -195,6 +207,8 @@ pub struct FileCtx<'a> {
     pub parsed: &'a ParsedFile,
     /// Direct dependencies of the project, used by the ecosystem rules.
     pub dependencies: &'a [plut_core::Dependency],
+    /// Project calls from `[taint]`.
+    pub call_model: &'a plut_taint::CallModel,
 }
 
 /// One rule.

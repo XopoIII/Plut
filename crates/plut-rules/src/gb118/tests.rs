@@ -17,6 +17,7 @@ fn check(source: &str) -> usize {
     let ctx = FileCtx {
         file: &file,
         parsed: &parsed,
+        call_model: &plut_taint::CallModel::EMPTY,
         dependencies: &[],
     };
     Gb118.check(&ctx).len()
