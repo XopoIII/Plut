@@ -7,6 +7,9 @@
 - Project helper return summaries depend on the parameter: a clean argument of a
   function that returns another parameter no longer inherits taint from a different call
   site.
+- `x:IsA("Instance")` no longer counts as a class guard: only a non-empty literal class
+  other than the root `Instance` narrows the value, so a trivial check no longer hides
+  `GB111`.
 
 ### Added
 

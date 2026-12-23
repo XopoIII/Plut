@@ -301,7 +301,9 @@ fn magnitude_bound(expression: &Expression) -> Option<ConditionFacts> {
 }
 
 fn call_facts(call: &plut_syntax::full_moon::ast::FunctionCall) -> ConditionFacts {
-    if let Some(binding) = method_argument(call, "IsA") {
+    if let Some(binding) = method_argument(call, "IsA")
+        && isa_names_a_class(call)
+    {
         return ConditionFacts::true_only(binding, Sanitizer::IsA);
     }
     if let Some(binding) = method_argument(call, "IsDescendantOf") {
@@ -338,6 +340,13 @@ fn call_argument(expression: &Expression, path: &[&str]) -> Option<Binding> {
         return None;
     }
     binding_of(first_argument(call)?)
+}
+
+/// Whether `x:IsA(...)` names a specific class rather than the trivial `Instance`.
+fn isa_names_a_class(call: &plut_syntax::full_moon::ast::FunctionCall) -> bool {
+    first_argument(call)
+        .and_then(string_literal)
+        .is_some_and(|name| !name.is_empty() && name != "Instance")
 }
 
 fn method_argument(
