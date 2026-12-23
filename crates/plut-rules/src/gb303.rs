@@ -134,6 +134,13 @@ mod tests {
     }
 
     #[test]
+    fn every_server_only_name_exists_in_the_api_table() {
+        for name in super::SERVER_ONLY {
+            assert!(crate::roblox::is_service(name), "{name} is not a service");
+        }
+    }
+
+    #[test]
     fn fires_on_a_data_store_in_shared_code() {
         assert_eq!(
             findings(

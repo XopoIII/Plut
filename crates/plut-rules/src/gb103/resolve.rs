@@ -14,50 +14,6 @@ use plut_syntax::full_moon::tokenizer::Symbol;
 
 use crate::tokens::Significant;
 
-/// The services that can appear as a global in a `require` path.
-const SERVICES: &[&str] = &[
-    "AssetService",
-    "BadgeService",
-    "Chat",
-    "CollectionService",
-    "ContentProvider",
-    "ContextActionService",
-    "DataStoreService",
-    "Debris",
-    "GroupService",
-    "GuiService",
-    "HapticService",
-    "HttpService",
-    "InsertService",
-    "Lighting",
-    "LocalizationService",
-    "MarketplaceService",
-    "MemoryStoreService",
-    "MessagingService",
-    "PathfindingService",
-    "PhysicsService",
-    "Players",
-    "PolicyService",
-    "ProximityPromptService",
-    "ReplicatedFirst",
-    "ReplicatedStorage",
-    "RunService",
-    "ServerScriptService",
-    "ServerStorage",
-    "SoundService",
-    "StarterGui",
-    "StarterPack",
-    "StarterPlayer",
-    "TeleportService",
-    "TestService",
-    "TextChatService",
-    "Teams",
-    "TweenService",
-    "UserInputService",
-    "VRService",
-    "Workspace",
-];
-
 /// Every way a `require` argument can name a file.
 pub(crate) struct Index<'a> {
     by_instance: BTreeMap<String, usize>,
@@ -132,7 +88,7 @@ impl<'a> Index<'a> {
 
         // `"ReplicatedStorage.Shared.Foo"` names an instance, not a relative path.
         let dotted = text.split('.').collect::<Vec<_>>();
-        if dotted.len() > 1 && SERVICES.contains(&dotted[0]) {
+        if dotted.len() > 1 && crate::roblox::is_service(dotted[0]) {
             return self.by_instance.get(&dotted.join("/")).copied();
         }
 
@@ -249,7 +205,7 @@ fn instance_path(
         } else {
             return None;
         }
-    } else if SERVICES.contains(&first) {
+    } else if crate::roblox::is_service(first) {
         cursor += 1;
         first.to_owned()
     } else {

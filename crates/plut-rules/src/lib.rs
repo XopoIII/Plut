@@ -57,6 +57,7 @@ mod guard;
 pub mod idl;
 pub mod luneblox;
 pub mod lute;
+pub mod roblox;
 mod script;
 pub mod secrets;
 mod sink;

@@ -17,6 +17,9 @@
   returns client-controlled data) and `propagators` (a call that writes taint into its
   result, an argument or a method receiver). `plut trace --models` prints every key, and
   the model runs through the taint engine and the project pass.
+- A pinned Roblox API table (`crates/plut-rules/data/roblox-api.tsv`, generated from the
+  pinned API dump) backs service lookup in `require` path resolution and class hierarchy
+  checks, replacing the hand-maintained service list.
 - `plut metrics` reports cognitive complexity, nesting depth and function length per
   function, and `--max-cognitive N` fails when a function exceeds the threshold. The JSON
   document adds `cognitive`, `nesting`, `length` and `summary.max_cognitive` (additive).

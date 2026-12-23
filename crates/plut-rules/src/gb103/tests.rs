@@ -225,6 +225,34 @@ fn resolves_a_service_path_from_the_sourcemap() {
 }
 
 #[test]
+fn resolves_a_service_added_to_the_api_table() {
+    assert_eq!(
+        findings(vec![
+            module_at(
+                "src/server/Main.server.luau",
+                "ServerScriptService/Main",
+                RunContext::Server,
+                "local Ledger = require(AnalyticsService.Shared.Ledger)\n\
+                 Remote.OnServerEvent:Connect(function(player, amount)\n\
+                 \tLedger.debit(player, amount)\n\
+                 end)",
+            ),
+            module_at(
+                "src/shared/Ledger.luau",
+                "AnalyticsService/Shared/Ledger",
+                RunContext::Shared,
+                "local Ledger = {}\n\
+                 function Ledger.debit(player, amount)\n\
+                 \tplayer.leaderstats.Coins.Value -= amount\n\
+                 end\n\
+                 return Ledger",
+            ),
+        ]),
+        1
+    );
+}
+
+#[test]
 fn follows_a_colon_method() {
     assert_eq!(
         findings(vec![

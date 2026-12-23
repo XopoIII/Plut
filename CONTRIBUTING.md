@@ -68,3 +68,15 @@ is a success of the process, not a failure.
 ## Language
 
 Everything in the repository is English. `scripts/check-english.sh` rejects anything else.
+
+## Roblox API table
+
+`crates/plut-rules/data/roblox-api.tsv` is generated from the pinned Roblox API dump:
+
+```sh
+sh scripts/fetch-roblox-api.sh
+python3 scripts/generate-roblox-api.py
+```
+
+Update the commit and checksum in both scripts when refreshing the dump. The generator is
+deterministic; commit only the generated TSV, never the 8 MB dump.
