@@ -6,8 +6,9 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use plut_core::{Config, FileKind, Project};
+use plut_core::{Config, FileKind, Project, RunContext};
 use plut_metrics::Report;
+use plut_report::style::Theme;
 use plut_syntax::ParsedFile;
 use serde_json::{Value, json};
 
@@ -70,14 +71,20 @@ fn tools() -> Value {
         {
             "name": "plut_scan",
             "description": "Scan a Luau project for security findings. Returns JSON with the \
-                            files analyzed and every finding, including the rule id, the path, \
-                            the line and a suggested fix.",
+                            files analyzed, every active finding, suppression/triage/baseline \
+                            counts and suggested fixes. Inline suppressions, plut-triage.json \
+                            and plut-baseline.json next to the project are applied like the \
+                            command line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "path": {
                         "type": "string",
                         "description": "Project directory, relative to the server working directory."
+                    },
+                    "config": {
+                        "type": "string",
+                        "description": "Optional plut.toml path instead of the project default."
                     }
                 },
                 "required": ["path"]
@@ -98,6 +105,37 @@ fn tools() -> Value {
                 },
                 "required": ["path"]
             }
+        },
+        {
+            "name": "plut_explain_rule",
+            "description": "Describe a built-in rule by ID: name, summary, severity, confidence, \
+                            CWE, targets, contexts and whether it is on by default.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rule": {
+                        "type": "string",
+                        "description": "Rule ID such as GB101, LNB003 or LT002."
+                    }
+                },
+                "required": ["rule"]
+            }
+        },
+        {
+            "name": "plut_trace",
+            "description": "Explain what the taint engine sees in a project: seeded handlers, \
+                            call arguments with taint and tags, and sanitizers. Use it to answer \
+                            why a finding is quiet.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Project directory, relative to the server working directory."
+                    }
+                },
+                "required": ["path"]
+            }
         }
     ])
 }
@@ -108,19 +146,32 @@ fn call(id: Value, request: &Value) -> Value {
         .and_then(|params| params.get("name"))
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let path = request
+    let arguments = request
         .get("params")
-        .and_then(|params| params.get("arguments"))
-        .and_then(|arguments| arguments.get("path"))
-        .and_then(Value::as_str);
-
-    let Some(path) = path else {
-        return error(id, -32602, &format!("{name} needs a path"));
+        .and_then(|params| params.get("arguments"));
+    let string_arg = |key: &str| {
+        arguments
+            .and_then(|arguments| arguments.get(key))
+            .and_then(Value::as_str)
     };
 
     let result = match name {
-        "plut_scan" => scan(Path::new(path)),
-        "plut_metrics" => metrics(Path::new(path)),
+        "plut_scan" => match string_arg("path") {
+            Some(path) => scan(Path::new(path), string_arg("config").map(Path::new)),
+            None => return error(id, -32602, "plut_scan needs a path"),
+        },
+        "plut_metrics" => match string_arg("path") {
+            Some(path) => metrics(Path::new(path)),
+            None => return error(id, -32602, "plut_metrics needs a path"),
+        },
+        "plut_explain_rule" => match string_arg("rule") {
+            Some(rule) => explain_rule(rule),
+            None => return error(id, -32602, "plut_explain_rule needs a rule"),
+        },
+        "plut_trace" => match string_arg("path") {
+            Some(path) => trace(Path::new(path)),
+            None => return error(id, -32602, "plut_trace needs a path"),
+        },
         _ => return error(id, -32602, "unknown tool"),
     };
 
@@ -178,10 +229,10 @@ fn metrics(path: &Path) -> Result<Value, String> {
     }))
 }
 
-fn scan(path: &Path) -> Result<Value, String> {
+fn scan(path: &Path, config_path: Option<&Path>) -> Result<Value, String> {
     let root =
         std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let config = Config::load(None, &root).map_err(|error| error.to_string())?;
+    let config = Config::load(config_path, &root).map_err(|error| error.to_string())?;
     let project = Project::load(&root, &config, None, true).map_err(|error| error.to_string())?;
     let targets = config
         .project
@@ -197,13 +248,60 @@ fn scan(path: &Path) -> Result<Value, String> {
         &targets,
     ));
 
+    let suppressed = crate::suppress::apply(&root, &mut findings);
+    let triage_path = root.join(crate::triage::DEFAULT);
+    let (triaged, findings) = crate::output::apply_triage(Some(&triage_path), findings)
+        .map_err(|error| error.to_string())?;
+    let baseline_path = root.join("plut-baseline.json");
+    let (baselined, findings) = crate::output::apply_baseline(Some(&baseline_path), findings)
+        .map_err(|error| error.to_string())?;
+
     Ok(json!({
         "root": root.to_string_lossy(),
         "files": project.files.len(),
         "generated": project.generated,
         "notes": project.notes,
+        "suppressed": suppressed.len(),
+        "triaged": triaged.len(),
+        "baselined": baselined.len(),
         "findings": findings,
     }))
+}
+
+fn explain_rule(rule: &str) -> Result<Value, String> {
+    let meta = plut_rules::all_meta()
+        .into_iter()
+        .find(|meta| meta.id.eq_ignore_ascii_case(rule))
+        .ok_or_else(|| format!("unknown rule '{rule}'"))?;
+    let contexts: Vec<&str> = [
+        ("server", RunContext::Server),
+        ("client", RunContext::Client),
+        ("shared", RunContext::Shared),
+        ("unknown", RunContext::Unknown),
+    ]
+    .into_iter()
+    .filter(|(_, context)| meta.contexts.contains(*context))
+    .map(|(name, _)| name)
+    .collect();
+    Ok(json!({
+        "rule": meta.id,
+        "name": meta.name,
+        "summary": meta.summary,
+        "severity": meta.severity.as_str(),
+        "confidence": meta.confidence.as_str(),
+        "cwe": meta.cwe,
+        "targets": meta.targets.targets().iter().map(|target| target.as_str()).collect::<Vec<_>>(),
+        "contexts": contexts,
+        "default_enabled": meta.default_enabled,
+    }))
+}
+
+fn trace(path: &Path) -> Result<Value, String> {
+    let root =
+        std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let text =
+        crate::trace::render_path(&root, Theme::plain()).map_err(|error| error.to_string())?;
+    Ok(Value::String(text))
 }
 
 fn success(id: Value, result: Value) -> Value {
@@ -242,5 +340,118 @@ mod tests {
     fn unknown_methods_are_rejected() {
         let response = error(json!(1), -32601, "method not found");
         assert_eq!(response["error"]["code"], -32601);
+    }
+    #[test]
+    fn missing_rule_is_a_protocol_error() {
+        let response = call(
+            json!(1),
+            &json!({ "params": { "name": "plut_explain_rule", "arguments": {} } }),
+        );
+        assert_eq!(response["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn explain_rule_returns_the_catalog_metadata() {
+        let response = call(
+            json!(1),
+            &json!({ "params": { "name": "plut_explain_rule", "arguments": { "rule": "gb101" } } }),
+        );
+        let text = response["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text");
+        let document: serde_json::Value = serde_json::from_str(text).expect("json");
+        assert_eq!(document["rule"], "GB101");
+        assert_eq!(document["severity"], "warning");
+        assert_eq!(document["contexts"], json!(["server"]));
+        assert_eq!(document["default_enabled"], true);
+    }
+
+    #[test]
+    fn an_unknown_rule_is_a_tool_error() {
+        let response = call(
+            json!(1),
+            &json!({ "params": { "name": "plut_explain_rule", "arguments": { "rule": "GB999" } } }),
+        );
+        assert_eq!(response["result"]["isError"], true);
+        assert!(
+            response["result"]["content"][0]["text"]
+                .as_str()
+                .expect("text")
+                .contains("unknown rule")
+        );
+    }
+
+    #[test]
+    fn scan_applies_inline_suppression_and_reports_the_count() {
+        let root = std::env::temp_dir().join(format!(
+            "plut-mcp-scan-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |value| value.as_nanos())
+        ));
+        let source_dir = root.join("src");
+        std::fs::create_dir_all(&source_dir).expect("project");
+        std::fs::write(
+            root.join("plut.toml"),
+            "[project]\nmodel = \"plain\"\ntargets = [\"roblox\"]\n",
+        )
+        .expect("config");
+        std::fs::write(
+            source_dir.join("Shop.server.luau"),
+            "Remote.OnServerEvent:Connect(function(player, amount)\n\
+             \tplayer.leaderstats.Coins.Value += amount -- nosec GB101\n\
+             end)\n",
+        )
+        .expect("source");
+
+        let response = call(
+            json!(1),
+            &json!({ "params": { "name": "plut_scan", "arguments": { "path": root } } }),
+        );
+        let text = response["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text");
+        let document: serde_json::Value = serde_json::from_str(text).expect("json");
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(document["suppressed"], 1);
+        assert_eq!(document["findings"], json!([]));
+    }
+
+    #[test]
+    fn trace_returns_the_engine_view() {
+        let root = std::env::temp_dir().join(format!(
+            "plut-mcp-trace-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |value| value.as_nanos())
+        ));
+        let source_dir = root.join("src");
+        std::fs::create_dir_all(&source_dir).expect("project");
+        std::fs::write(
+            root.join("plut.toml"),
+            "[project]\nmodel = \"plain\"\ntargets = [\"roblox\"]\n",
+        )
+        .expect("config");
+        std::fs::write(
+            source_dir.join("Shop.server.luau"),
+            "Remote.OnServerEvent:Connect(function(player, amount)\n\
+             \tlocal price = amount + 1\n\
+             end)\n",
+        )
+        .expect("source");
+        let response = call(
+            json!(1),
+            &json!({ "params": { "name": "plut_trace", "arguments": { "path": root } } }),
+        );
+        let text = response["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text");
+        let document: serde_json::Value = serde_json::from_str(text).expect("json string");
+        let trace = document.as_str().expect("trace text");
+        std::fs::remove_dir_all(&root).ok();
+        assert!(trace.contains("handler"), "{trace}");
+        assert!(trace.contains("amount"), "{trace}");
     }
 }

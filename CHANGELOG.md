@@ -20,6 +20,9 @@
 - Taint is tracked per table field for table constructors and for writes with a dynamic
   index key (`bucket[id] = value`); a clean sibling field stays clean when another field
   is tainted.
+- `plut mcp` applies inline suppressions, `plut-triage.json` and `plut-baseline.json`
+  like the command line and reports their counts; `plut_scan` accepts an optional
+  `config` path. New tools: `plut_explain_rule` and `plut_trace`.
 - SARIF rules carry `security-severity`, and `--sarif-category <ID>` sets
   `automationDetails.id`. `--show-suppressed` and `--show-triaged` with `--format sarif`
   include hidden findings with a `suppressions` entry and the recorded reason. The CI
