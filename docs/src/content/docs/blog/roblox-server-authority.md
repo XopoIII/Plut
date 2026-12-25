@@ -57,7 +57,9 @@ the value from the remote to the sink.
 ## A useful split
 
 - **Movement and physics:** use server authority where the game needs it. It removes a
-  whole class of client-reported state.
+  whole class of client-reported state. A client-side detector that kicks on a movement
+  signal is not a substitute; see
+  [Reviewing a client-side anti-cheat script](/Plut/guides/reviewing-client-anticheat/).
 - **Economy, inventory, progression, moderation:** validate the request and write from
   server state. Server authority does not do this for you.
 - **Prediction:** keep the client's prediction free of authority. A predicted value is a

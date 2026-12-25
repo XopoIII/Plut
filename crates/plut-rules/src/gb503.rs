@@ -115,18 +115,55 @@ fn signal(tokens: &Significant<'_>, index: usize, kicks: bool) -> Option<(&'stat
         return Some(("a `DescendantAdded` count", index));
     }
 
+    if (tokens.identifier(index, "gcinfo") || tokens.identifier(index, "collectgarbage"))
+        && tokens.symbol(index + 1, Symbol::LeftParen)
+        && kicks
+    {
+        let name = tokens.identifier_at(index)?;
+        return Some((
+            if name == "gcinfo" {
+                "`gcinfo()`"
+            } else {
+                "`collectgarbage()`"
+            },
+            index,
+        ));
+    }
+
     if tokens.identifier(index, "GetAssetFetchStatus") {
         return Some(("`ContentProvider:GetAssetFetchStatus`", index));
     }
 
-    if tokens.identifier(index, "FindService") && tokens.symbol(index + 1, Symbol::LeftParen) {
-        let name = tokens.string_literal_text(index + 2)?;
-        if EXECUTOR_SERVICES.contains(&name) {
-            return Some(("a service only an executor creates", index + 2));
-        }
+    if (tokens.identifier(index, "FindService") || tokens.identifier(index, "GetService"))
+        && tokens.symbol(index + 1, Symbol::LeftParen)
+        && is_executor_service(tokens, index + 2)
+    {
+        return Some(("a service only an executor creates", index + 2));
+    }
+
+    if tokens.identifier(index, "IsA")
+        && tokens.symbol(index + 1, Symbol::LeftParen)
+        && is_executor_service(tokens, index + 2)
+    {
+        return Some(("a service only an executor creates", index + 2));
+    }
+
+    if tokens.identifier(index, "ClassName")
+        && (tokens.symbol(index + 1, Symbol::TwoEqual)
+            || tokens.symbol(index + 1, Symbol::TildeEqual))
+        && is_executor_service(tokens, index + 2)
+    {
+        return Some(("a service only an executor creates", index + 2));
     }
 
     None
+}
+
+/// Whether the string literal at `index` names a service only an executor creates.
+fn is_executor_service(tokens: &Significant<'_>, index: usize) -> bool {
+    tokens
+        .string_literal_text(index)
+        .is_some_and(|name| EXECUTOR_SERVICES.contains(&name))
 }
 
 /// Whether the file calls `Kick`, the action that turns a fragile signal into a false ban.
@@ -274,5 +311,86 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn fires_on_a_heap_sample_with_a_kick() {
+        assert_eq!(
+            check(
+                "local before = gcinfo()\n\
+                 if gcinfo() - before > 100 then player:Kick(\"detected\") end"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn ignores_a_heap_sample_telemetry() {
+        assert_eq!(check("local heap = gcinfo()\nTelemetry.emit(heap)"), 0);
+    }
+
+    #[test]
+    fn fires_on_collectgarbage_with_a_kick() {
+        assert_eq!(
+            check(
+                "local count = collectgarbage(\"count\")\n\
+                 if count > 100 then player:Kick(\"detected\") end"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn ignores_collectgarbage_telemetry() {
+        assert_eq!(
+            check("local count = collectgarbage(\"count\")\nTelemetry.emit(count)"),
+            0
+        );
+    }
+
+    #[test]
+    fn fires_on_an_executor_service_class_name_check() {
+        assert_eq!(
+            check(
+                "workspace.ChildAdded:Connect(function(child)\n\
+                 \tif child.ClassName == \"UGCValidationService\" then print(\"explorer\") end\n\
+                 end)"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn fires_on_an_executor_service_isa_check() {
+        assert_eq!(
+            check("local probe = thing:IsA(\"UGCValidationService\")"),
+            1
+        );
+    }
+
+    #[test]
+    fn fires_on_get_service_for_an_executor_service() {
+        assert_eq!(
+            check("local found = game:GetService(\"UGCValidationService\")"),
+            1
+        );
+    }
+
+    #[test]
+    fn ignores_a_real_class_name_check() {
+        assert_eq!(
+            check(
+                "workspace.ChildAdded:Connect(function(child)\n\
+                 \tif child.ClassName == \"Part\" then child:Destroy() end\n\
+                 \tif child:IsA(\"BasePart\") then print(child) end\n\
+                 end)"
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn ignores_get_service_for_a_real_service() {
+        assert_eq!(check("local players = game:GetService(\"Players\")"), 0);
     }
 }

@@ -86,7 +86,9 @@ A check that runs on the client can be removed by the client. It can still kick 
 player when it is wrong. Send the observation to the server, combine it with server-side
 state such as rate, position, reach or economy, and let the server decide.
 [GB501](/Plut/rules/gb501/) reports a client `Kick`; [GB503](/Plut/rules/gb503/) reports a
-fragile detection built on a signal an honest client can trip.
+fragile detection built on a signal an honest client can trip. The
+[anti-cheat review guide](/Plut/guides/reviewing-client-anticheat/) covers the full checklist,
+including the server end of a detection remote.
 
 ## 7. Use server authority and device trust as layers
 

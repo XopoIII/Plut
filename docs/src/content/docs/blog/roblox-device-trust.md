@@ -64,9 +64,11 @@ List the actions where a compromised session would hurt: trading, gifting, withd
 admin commands, ranked matches. For each one, ask what the server checks independently of
 device trust. If the answer is "the device level", the feature needs a second check.
 
-The [rule catalog](/Plut/rules/) groups those checks under the trust boundary, and the
+The [rule catalog](/Plut/rules/) groups those checks under the trust boundary, the
 [server-side validation checklist](/Plut/blog/roblox-server-side-validation/) is the
-minimum set. The
+minimum set, and the
+[anti-cheat review guide](/Plut/guides/reviewing-client-anticheat/) covers the client-side
+signals that are not a substitute for it. The
 [security tactics](https://create.roblox.com/docs/scripting/security/security-tactics) page
 states the split between the device signal and the server decision. The
 [runtime semantics guide](/Plut/guides/semantics/) explains where the server reads the

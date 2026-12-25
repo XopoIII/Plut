@@ -50,7 +50,8 @@ instrument the attacker controls.
 Keep the same rule: send the sample to the server if it is worth keeping, compare it with
 server-side state, and never let a client heap counter decide a kick. A heap poll that only
 reports is telemetry; the same poll with a `Kick` is the fragile-detection shape that
-[GB503](/Plut/rules/gb503/) exists to surface.
+[GB503](/Plut/rules/gb503/) exists to surface, and the rule reports `gcinfo()` and
+`collectgarbage()` next to the `Stats` counters.
 
 ## Kick from the client kicks the wrong person
 
@@ -73,6 +74,26 @@ the player.
 bytecode is still on the client and the garbage collector still holds it. [GB504](/Plut/rules/gb504/)
 reports the pattern for the same reason: it is not a boundary.
 
+Obfuscating the detector or encrypting the remote does not change who runs the code. The
+exploiter holds the bytecode and the decryption key at the same time, and can read the code
+or replay the traffic on their own machine. It raises the time to understand a script, not
+the trust boundary.
+
+## A weak table is the same signal
+
+Another popular check watches a weak table for garbage collection. The detector stores a
+reference with `__mode = "v"`, forces a collection, and treats an emptied entry as proof that
+an executor holds the object. Ordinary Lua code uses weak tables for caches, and the
+collection timing depends on the client, so the signal is noisy and the executor can drop
+the reference before the check runs. It is the heap counter again with fewer moving parts.
+
+The same applies to a bait instance. A saveinstance tool creates a service such as
+`UGCValidationService`; a detector waits for an instance with that `ClassName` and punishes
+the client. [GB503](/Plut/rules/gb503/) reports a `FindService`, `GetService`, `:IsA` or
+`.ClassName` probe for these executor-only services. Weak-table checks are not a separate
+rule because they are too close to normal Luau to trigger on without noise; review them as
+signals, never as a verdict.
+
 ## What belongs on the server
 
 - **Movement:** validate speed, teleport distance and collision state against the server's
@@ -93,6 +114,8 @@ A detector is usually a file with a `Kick`, a few signals and a remote. Review t
 side of that remote first: if the server accepts a "player is cheating" message and kicks
 on it, the exploiter can send the message about someone else. [GB106](/Plut/rules/gb106/)
 covers authorization by name; the same lesson applies to authorization by a client claim.
+The [anti-cheat review guide](/Plut/guides/reviewing-client-anticheat/) walks through the
+whole file as a checklist.
 
 Run `PLUT_ALL_RULES=1 plut .` to see the opt-in client-integrity rules, then decide which
 findings are real. The [rule catalog](/Plut/rules/) explains the boundary of each one, and
