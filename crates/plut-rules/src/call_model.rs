@@ -12,8 +12,14 @@ use plut_taint::CallModel;
 pub fn from_config(config: &TaintConfig) -> CallModel {
     let mut model = CallModel::empty();
 
-    for handler in config.handler_paths().unwrap_or_default() {
-        model = model.with_handler(handler);
+    for handler in config.handler_specs().unwrap_or_default() {
+        model = model.with_handler_shape(
+            handler.path,
+            plut_taint::HandlerShape {
+                callback: handler.callback,
+                player: handler.player,
+            },
+        );
     }
     for selector in config.source_selectors().unwrap_or_default() {
         model = model.with_source(selector.path());

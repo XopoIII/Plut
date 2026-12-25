@@ -33,7 +33,7 @@ pub use handler::{
     named_target,
 };
 pub use lattice::{Taint, TaintValue};
-pub use model::CallModel;
+pub use model::{CallModel, HandlerShape};
 pub use sanitizer::{
     Sanitizer, SanitizerFact, SanitizerSet, SanitizerUse, filters_text, filters_text_expression,
 };

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use plut_core::{Project, SourceFile};
 use plut_syntax::LexedFile;
 use plut_syntax::full_moon::tokenizer::Symbol;
-use plut_taint::CallModel;
+use plut_taint::{CallModel, HandlerShape};
 
 use crate::HandlerSeed;
 use crate::gb101::handler::is_handler;
@@ -54,7 +54,13 @@ pub fn project_handler_seeds(
                 && let Some((target, name)) =
                     resolve_path(&index, &requires, file, tokens, from, to)
             {
-                add_seed(&mut seeds[target], &exports, target, &name);
+                add_seed(
+                    &mut seeds[target],
+                    &exports,
+                    target,
+                    &name,
+                    HandlerShape::default(),
+                );
             }
 
             if model.is_empty() {
@@ -63,14 +69,17 @@ pub fn project_handler_seeds(
             let Some(call) = call_at(tokens, position) else {
                 continue;
             };
-            if !model.matches_handler(&call.path) {
+            let Some(shape) = model.handler_shape(&call.path) else {
                 continue;
-            }
-            let Some(&(from, to)) = call.args.last() else {
+            };
+            let argument = shape
+                .callback
+                .map_or(call.args.len().saturating_sub(1), |index| index - 1);
+            let Some(&(from, to)) = call.args.get(argument) else {
                 continue;
             };
             if let Some((target, name)) = resolve_path(&index, &requires, file, tokens, from, to) {
-                add_seed(&mut seeds[target], &exports, target, &name);
+                add_seed(&mut seeds[target], &exports, target, &name, shape);
             }
         }
     }
@@ -182,21 +191,14 @@ fn add_seed(
     exports: &[BTreeMap<String, modules::FnDef>],
     target: usize,
     name: &str,
+    shape: HandlerShape,
 ) {
     let Some(definition) = exports.get(target).and_then(|module| module.get(name)) else {
         return;
     };
-    let skip = if definition
-        .params
-        .first()
-        .is_some_and(|param| param == "self")
-    {
-        2
-    } else {
-        1
-    };
+    let (params, _player) = shape.split_params(&definition.params);
     let seed = HandlerSeed {
-        params: definition.params.iter().skip(skip).cloned().collect(),
+        params,
         start: definition.start,
         end: definition.end,
     };

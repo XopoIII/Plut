@@ -401,7 +401,7 @@ pub(crate) fn resolve_handler<'a>(
     let item = data.get(file)?.as_ref()?;
 
     match target {
-        plut_taint::HandlerTarget::Required { call, field } => {
+        plut_taint::HandlerTarget::Required { call, field, .. } => {
             let target = *item.inline_requires.get(call)?;
             let function = data
                 .get(target)?
@@ -411,7 +411,7 @@ pub(crate) fn resolve_handler<'a>(
                 .find(|function| &function.name == field)?;
             Some((target, function))
         }
-        plut_taint::HandlerTarget::Path(path) => match path.as_slice() {
+        plut_taint::HandlerTarget::Path { path, .. } => match path.as_slice() {
             [name] => {
                 let function = item
                     .functions

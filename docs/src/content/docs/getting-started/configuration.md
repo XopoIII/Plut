@@ -34,8 +34,9 @@ runtime = "luneblox"
 timeout = 60
 
 [taint]
-# Project-defined trust boundary. Handlers are dotted call paths; the callback is
-# the last argument, its first parameter is the player and the rest come from the client.
+# Project-defined trust boundary. By default the callback is the last argument, its
+# first parameter is the player and the rest come from the client. Add :callback:N or
+# :player:N (player:0 means no player parameter) for another wrapper shape.
 handlers = ["MyNet.Register"]
 # Calls whose result is client-controlled: Name or Name:return.
 sources = ["ReadInput:return"]

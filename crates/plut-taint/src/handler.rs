@@ -24,7 +24,7 @@ use target::{Target, call_handler, is_server_invoke, target};
 
 use crate::cfg::Cfg;
 use crate::lattice::TaintValue;
-use crate::model::{CallModel, call_arguments, call_name};
+use crate::model::{CallModel, HandlerShape, call_arguments, call_name};
 use crate::state::{Binding, State};
 use crate::tags::Tags;
 
@@ -99,9 +99,9 @@ pub fn handlers_with(ast: &Ast, model: &CallModel) -> Vec<Handler> {
     let mut visitor = Collect::new(model);
     visitor.visit_ast(ast);
 
-    for name in std::mem::take(&mut visitor.named) {
-        if let Some((body, skip)) = definitions.map.get(&name) {
-            visitor.push(body, *skip);
+    for (name, shape) in std::mem::take(&mut visitor.named) {
+        if let Some(body) = definitions.map.get(&name) {
+            visitor.push(body, shape);
         }
     }
 
@@ -112,7 +112,12 @@ pub fn handlers_with(ast: &Ast, model: &CallModel) -> Vec<Handler> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HandlerTarget {
     /// `Handlers.onValue`: the first name is a local `require`.
-    Path(Vec<String>),
+    Path {
+        /// The dotted name, such as `Handlers.onValue`.
+        path: Vec<String>,
+        /// The one-based callback parameter that is the player; `None` means no player.
+        player: Option<usize>,
+    },
     /// `require(script.Handlers).onValue`: the call start identifies the inline
     /// `require`, and `field` is the function on the module.
     Required {
@@ -120,13 +125,25 @@ pub enum HandlerTarget {
         call: usize,
         /// The function on the required module.
         field: String,
+        /// The one-based callback parameter that is the player; `None` means no player.
+        player: Option<usize>,
     },
+}
+
+impl HandlerTarget {
+    /// The one-based callback parameter that is the player; `None` means no player.
+    #[must_use]
+    pub fn player(&self) -> Option<usize> {
+        match self {
+            Self::Path { player, .. } | Self::Required { player, .. } => *player,
+        }
+    }
 }
 
 impl std::fmt::Display for HandlerTarget {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Path(path) => write!(formatter, "{}", path.join(".")),
+            Self::Path { path, .. } => write!(formatter, "{}", path.join(".")),
             Self::Required { field, .. } => write!(formatter, "require(...).{field}"),
         }
     }
@@ -151,17 +168,28 @@ pub fn handler_paths_with(ast: &Ast, model: &CallModel) -> Vec<HandlerTarget> {
 /// An anonymous function returns `None`: its body is already in the caller's file.
 #[must_use]
 pub fn named_target(expression: &Expression) -> Option<HandlerTarget> {
+    let shape = HandlerShape::default();
     match target(expression)? {
         Target::Body(_) => None,
-        Target::Name(name) => Some(HandlerTarget::Path(vec![name])),
-        Target::Path(path) => Some(HandlerTarget::Path(path)),
-        Target::Required { call, field } => Some(HandlerTarget::Required { call, field }),
+        Target::Name(name) => Some(HandlerTarget::Path {
+            path: vec![name],
+            player: shape.player,
+        }),
+        Target::Path(path) => Some(HandlerTarget::Path {
+            path,
+            player: shape.player,
+        }),
+        Target::Required { call, field } => Some(HandlerTarget::Required {
+            call,
+            field,
+            player: shape.player,
+        }),
     }
 }
 
 struct Collect<'a> {
     handlers: Vec<Handler>,
-    named: Vec<String>,
+    named: Vec<(String, HandlerShape)>,
     paths: Vec<HandlerTarget>,
     model: &'a CallModel,
 }
@@ -176,42 +204,57 @@ impl<'a> Collect<'a> {
         }
     }
 
-    fn push(&mut self, body: &FunctionBody, skip: usize) {
-        let params = body
+    fn push(&mut self, body: &FunctionBody, shape: HandlerShape) {
+        let names: Vec<String> = body
             .parameters()
             .iter()
-            .skip(skip)
             .filter_map(|parameter| match parameter {
                 Parameter::Name(token) => Some(token.token().to_string()),
                 Parameter::Ellipsis(_) | _ => None,
             })
             .collect();
-        let player = skip
-            .checked_sub(1)
-            .and_then(|index| body.parameters().iter().nth(index))
-            .and_then(|parameter| match parameter {
-                Parameter::Name(token) => Some(token.token().to_string()),
-                _ => None,
-            });
+        let (params, player) = shape.split_params(&names);
         self.handlers.push(Handler {
             params,
             body: body.clone(),
             player,
         });
     }
+
+    fn found(&mut self, target: Target<'_>, shape: HandlerShape) {
+        match target {
+            Target::Body(body) => self.push(body, shape),
+            Target::Name(name) => self.named.push((name, shape)),
+            Target::Path(path) => self.paths.push(HandlerTarget::Path {
+                path,
+                player: shape.player,
+            }),
+            Target::Required { call, field } => self.paths.push(HandlerTarget::Required {
+                call,
+                field,
+                player: shape.player,
+            }),
+        }
+    }
 }
 
 impl Visitor for Collect<'_> {
     fn visit_function_call(&mut self, call: &FunctionCall) {
         if let Some(target) = call_handler(call) {
-            self.found(target);
+            self.found(target, HandlerShape::default());
             return;
         }
-        if self.model.matches_handler(&call_name(call))
-            && let Some(argument) = call_arguments(call).last()
+        let Some(shape) = self.model.handler_shape(&call_name(call)) else {
+            return;
+        };
+        let arguments = call_arguments(call);
+        let index = shape
+            .callback
+            .map_or(arguments.len().saturating_sub(1), |index| index - 1);
+        if let Some(argument) = arguments.get(index)
             && let Some(target) = target(argument)
         {
-            self.found(target);
+            self.found(target, shape);
         }
     }
 
@@ -220,27 +263,14 @@ impl Visitor for Collect<'_> {
             return;
         }
         if let Some(target) = assignment.expressions().iter().find_map(target) {
-            self.found(target);
-        }
-    }
-}
-
-impl Collect<'_> {
-    fn found(&mut self, target: Target<'_>) {
-        match target {
-            Target::Body(body) => self.push(body, 1),
-            Target::Name(name) => self.named.push(name),
-            Target::Path(path) => self.paths.push(HandlerTarget::Path(path)),
-            Target::Required { call, field } => {
-                self.paths.push(HandlerTarget::Required { call, field });
-            }
+            self.found(target, HandlerShape::default());
         }
     }
 }
 
 #[derive(Default)]
 struct Definitions {
-    map: BTreeMap<String, (FunctionBody, usize)>,
+    map: BTreeMap<String, FunctionBody>,
 }
 
 impl Visitor for Definitions {
@@ -249,15 +279,13 @@ impl Visitor for Definitions {
             return;
         };
 
-        let method = node.name().to_string().contains(':');
-        let skip = if method && is_self(node.body()) { 2 } else { 1 };
         self.map
-            .insert(name.token().to_string(), (node.body().clone(), skip));
+            .insert(name.token().to_string(), node.body().clone());
     }
 
     fn visit_local_function(&mut self, node: &LocalFunction) {
         self.map
-            .insert(node.name().token().to_string(), (node.body().clone(), 1));
+            .insert(node.name().token().to_string(), node.body().clone());
     }
 
     fn visit_local_assignment(&mut self, node: &LocalAssignment) {
@@ -269,208 +297,9 @@ impl Visitor for Definitions {
         };
 
         self.map
-            .insert(name.token().to_string(), (function.body().clone(), 1));
+            .insert(name.token().to_string(), function.body().clone());
     }
-}
-
-fn is_self(body: &FunctionBody) -> bool {
-    matches!(
-        body.parameters().iter().next(),
-        Some(Parameter::Name(token)) if token.token().to_string() == "self"
-    )
 }
 
 #[cfg(test)]
-mod tests {
-    use plut_syntax::ParsedFile;
-
-    use super::{HandlerTarget, handler_paths, handlers};
-    use crate::sanitizer::Sanitizer;
-    use crate::state::Binding;
-
-    #[test]
-    fn finds_an_on_server_event_handler() {
-        let parsed = ParsedFile::parse(
-            "Remote.OnServerEvent:Connect(function(player, amount, item)\n\
-             end)",
-        )
-        .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["amount", "item"]);
-    }
-
-    #[test]
-    fn an_owner_guard_marks_the_selection_key() {
-        let parsed = ParsedFile::parse(
-            "Remote.OnServerEvent:Connect(function(player, id)\n\
-             \tlocal item = ServerStorage.Items:FindFirstChild(id)\n\
-             \tif item.Owner.Value ~= player then return end\n\
-             \tprint(item)\n\
-             end)",
-        )
-        .expect("parse");
-        let mut handlers = handlers(&parsed.ast);
-        let handler = handlers.remove(0);
-        let states = handler.analyze();
-        let id = Binding::from("id");
-        assert!(
-            states
-                .iter()
-                .flatten()
-                .any(|state| state.is_sanitized(&id, Sanitizer::OwnerKey)),
-            "the selection key was not marked"
-        );
-    }
-
-    #[test]
-    fn finds_an_on_server_invoke_assignment() {
-        let parsed = ParsedFile::parse("Remote.OnServerInvoke = function(player, data)\nend")
-            .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["data"]);
-    }
-
-    #[test]
-    fn finds_a_blink_wrapped_handler() {
-        let parsed = ParsedFile::parse(
-            "Net.Intent.On(Profile.wrap(\"Fish.Intent\", function(player, intent)\nend))",
-        )
-        .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["intent"]);
-    }
-
-    #[test]
-    fn ignores_a_client_handler() {
-        let parsed = ParsedFile::parse("Remote.OnClientEvent:Connect(function(amount)\nend)")
-            .expect("parse");
-        assert!(handlers(&parsed.ast).is_empty());
-    }
-    #[test]
-    fn a_handler_keeps_the_parameter_tainted_and_the_guard_sanitized() {
-        let parsed = ParsedFile::parse(
-            "Remote.OnServerEvent:Connect(function(player, amount)\n\
-             local value = amount\n\
-             if amount ~= amount then return end\n\
-             player.Coins.Value = value\n\
-             end)",
-        )
-        .expect("parse");
-        let handler = handlers(&parsed.ast).remove(0);
-        let cfg = crate::cfg::Cfg::build(handler.body.block());
-        let states = cfg.analyze(handler.initial_state());
-        let assignment = (0..cfg.graph().node_count())
-            .find(|id| {
-                matches!(
-                    cfg.node(*id),
-                    crate::cfg::Node::Stmt(plut_syntax::full_moon::ast::Stmt::Assignment(_))
-                )
-            })
-            .expect("assignment");
-        let state = states[assignment].as_ref().expect("reachable");
-        assert!(state.get(&Binding::from("amount")).is_tainted());
-        assert!(state.is_sanitized(&Binding::from("amount"), Sanitizer::NotNan));
-    }
-    #[test]
-    fn finds_a_named_local_handler() {
-        let parsed = ParsedFile::parse(
-            "local function onMoney(player, amount)\n\
-             end\n\
-             Remote.OnServerEvent:Connect(onMoney)",
-        )
-        .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["amount"]);
-    }
-
-    #[test]
-    fn finds_a_named_global_handler() {
-        let parsed = ParsedFile::parse(
-            "function onMoney(player, data)\n\
-             end\n\
-             Remote.OnServerEvent:Connect(onMoney)",
-        )
-        .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["data"]);
-    }
-
-    #[test]
-    fn finds_a_named_function_expression() {
-        let parsed = ParsedFile::parse(
-            "local onMoney = function(player, amount)\n\
-             end\n\
-             Remote.OnServerEvent:Connect(onMoney)",
-        )
-        .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["amount"]);
-    }
-
-    #[test]
-    fn records_a_dotted_handler_for_the_project_layer() {
-        let parsed = ParsedFile::parse(
-            "local Handlers = require(script.Parent.Handlers)\n\
-             Remote.OnServerEvent:Connect(Handlers.onMoney)",
-        )
-        .expect("parse");
-
-        assert!(handlers(&parsed.ast).is_empty());
-        assert_eq!(
-            handler_paths(&parsed.ast),
-            [HandlerTarget::Path(vec![
-                "Handlers".to_owned(),
-                "onMoney".to_owned()
-            ])]
-        );
-    }
-
-    #[test]
-    fn records_a_dotted_on_server_invoke_for_the_project_layer() {
-        let parsed = ParsedFile::parse(
-            "local Handlers = require(script.Parent.Handlers)\n\
-             Remote.OnServerInvoke = Handlers.onMoney",
-        )
-        .expect("parse");
-
-        assert_eq!(
-            handler_paths(&parsed.ast),
-            [HandlerTarget::Path(vec![
-                "Handlers".to_owned(),
-                "onMoney".to_owned()
-            ])]
-        );
-    }
-
-    #[test]
-    fn records_an_inline_require_handler_for_the_project_layer() {
-        let source = "Remote.OnServerEvent:Connect(require(script.Parent.Handlers).onMoney)";
-        let parsed = ParsedFile::parse(source).expect("parse");
-
-        let targets = handler_paths(&parsed.ast);
-        let [HandlerTarget::Required { call, field }] = targets.as_slice() else {
-            panic!("expected one inline require target");
-        };
-        assert_eq!(field, "onMoney");
-        assert_eq!(*call, source.find("require").expect("require"));
-    }
-
-    #[test]
-    fn finds_a_named_on_server_invoke() {
-        let parsed = ParsedFile::parse(
-            "local function onMoney(player, data)\n\
-             end\n\
-             Remote.OnServerInvoke = onMoney",
-        )
-        .expect("parse");
-        let handlers = handlers(&parsed.ast);
-        assert_eq!(handlers.len(), 1);
-        assert_eq!(handlers[0].params, ["data"]);
-    }
-}
+mod tests;

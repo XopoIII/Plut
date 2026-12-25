@@ -12,6 +12,77 @@
 
 use serde::Deserialize;
 
+/// One parsed `[taint] handlers` entry.
+///
+/// The default form `MyNet.Register` treats the last argument as the callback and the
+/// callback's first parameter as the player. The optional suffix selectors adjust the
+/// callback position and the player parameter:
+///
+/// - `MyNet.Register:callback:1` picks argument 1 as the callback;
+/// - `MyNet.Register:player:0` means the callback has no player parameter, so every
+///   parameter is client-controlled;
+/// - `MyNet.Register:player:2` means the player is the callback's second parameter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandlerSpec {
+    /// Dotted call path, such as `MyNet.Register`.
+    pub path: String,
+    /// The one-based argument that holds the callback; `None` means the last argument.
+    pub callback: Option<usize>,
+    /// The one-based callback parameter that is the player; `None` means no player.
+    pub player: Option<usize>,
+}
+
+impl HandlerSpec {
+    /// Parse `Name`, `Name:callback:N` and/or `Name:player:N`. `None` means invalid.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+
+        let mut parts = text.split(':');
+        let path = parts.next()?;
+        let valid = !path.is_empty()
+            && path.split('.').all(|part| {
+                !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            });
+        if !valid {
+            return None;
+        }
+
+        let mut callback = None;
+        let mut player = None;
+        let mut player_set = false;
+        while let Some(key) = parts.next() {
+            let value = parts.next()?;
+            let index: usize = value.parse().ok()?;
+            match key {
+                "callback" => {
+                    if callback.is_some() || index == 0 {
+                        return None;
+                    }
+                    callback = Some(index);
+                }
+                "player" => {
+                    if player_set {
+                        return None;
+                    }
+                    player_set = true;
+                    player = (index > 0).then_some(index);
+                }
+                _ => return None,
+            }
+        }
+
+        Some(Self {
+            path: path.to_owned(),
+            callback,
+            player: if player_set { player } else { Some(1) },
+        })
+    }
+}
+
 /// One parsed `[taint]` entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selector {
@@ -95,10 +166,10 @@ fn matches_path(selector: &str, path: &[String]) -> bool {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct TaintConfig {
-    /// Calls that register a remote handler: the last argument is the callback.
-    ///
-    /// The callback's first parameter is the player; every later parameter is
-    /// client-controlled, like the built-in `OnServerEvent` shape.
+    /// Calls that register a remote handler: by default the last argument is the
+    /// callback, its first parameter is the player, and every later parameter is
+    /// client-controlled. Add `:callback:N` or `:player:N` to a dotted path to describe
+    /// another shape.
     pub handlers: Vec<String>,
     /// Calls whose result is client-controlled.
     pub sources: Vec<String>,
@@ -121,24 +192,18 @@ impl TaintConfig {
             && self.sanitizers.is_empty()
     }
 
-    /// The configured handlers, validated as dotted call paths.
-    pub fn handler_paths(&self) -> Result<Vec<String>, String> {
+    /// The configured handlers, validated and parsed.
+    pub fn handler_specs(&self) -> Result<Vec<HandlerSpec>, String> {
         self.handlers
             .iter()
             .map(|entry| {
-                let entry = entry.trim();
-                let valid = !entry.is_empty()
-                    && entry.split('.').all(|part| {
-                        !part.is_empty()
-                            && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                    });
-                if valid {
-                    Ok(entry.to_owned())
-                } else {
-                    Err(format!(
-                        "[taint] handlers: '{entry}' is not a dotted Name such as MyNet.On"
-                    ))
-                }
+                HandlerSpec::parse(entry).ok_or_else(|| {
+                    format!(
+                        "[taint] handlers: '{}' is not a dotted Name such as MyNet.On, \
+                         with optional :callback:N or :player:N",
+                        entry.trim()
+                    )
+                })
             })
             .collect()
     }
@@ -171,7 +236,7 @@ impl TaintConfig {
 
     /// Check every entry, so an invalid selector fails at load, not silently.
     pub fn validate(&self) -> Result<(), String> {
-        self.handler_paths()?;
+        self.handler_specs()?;
         self.source_selectors()?;
         self.propagator_selectors()?;
         self.sink_selectors()?;
@@ -206,7 +271,64 @@ fn parse_all(
 
 #[cfg(test)]
 mod tests {
-    use super::{Selector, TaintConfig};
+    use super::{HandlerSpec, Selector, TaintConfig};
+
+    #[test]
+    fn a_handler_spec_defaults_to_the_last_argument_and_the_first_parameter() {
+        assert_eq!(
+            HandlerSpec::parse("MyNet.Register"),
+            Some(HandlerSpec {
+                path: "MyNet.Register".to_owned(),
+                callback: None,
+                player: Some(1),
+            })
+        );
+    }
+
+    #[test]
+    fn a_handler_spec_reads_the_callback_and_player_positions() {
+        assert_eq!(
+            HandlerSpec::parse("Net.Register:callback:1:player:0"),
+            Some(HandlerSpec {
+                path: "Net.Register".to_owned(),
+                callback: Some(1),
+                player: None,
+            })
+        );
+        assert_eq!(
+            HandlerSpec::parse("Net.Register:player:2"),
+            Some(HandlerSpec {
+                path: "Net.Register".to_owned(),
+                callback: None,
+                player: Some(2),
+            })
+        );
+    }
+
+    #[test]
+    fn a_handler_spec_rejects_malformed_suffixes() {
+        for entry in [
+            "",
+            "My Net",
+            "Net.Register:callback:0",
+            "Net.Register:callback:x",
+            "Net.Register:player:",
+            "Net.Register:player:1:player:2",
+            "Net.Register:other:1",
+            "Net.Register:callback:1:",
+        ] {
+            assert_eq!(HandlerSpec::parse(entry), None, "{entry:?}");
+        }
+    }
+
+    #[test]
+    fn handlers_reject_an_unknown_suffix() {
+        let config = TaintConfig {
+            handlers: vec!["Net.Register:bad:1".to_owned()],
+            ..TaintConfig::default()
+        };
+        assert!(config.validate().is_err());
+    }
 
     #[test]
     fn a_plain_name_is_any_argument() {

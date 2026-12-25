@@ -11,10 +11,53 @@ use plut_syntax::full_moon::ast::{
 use crate::condition;
 use crate::state::Binding;
 
+/// How a configured handler registration call passes its callback and the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HandlerShape {
+    /// The one-based argument that holds the callback; `None` means the last argument.
+    pub callback: Option<usize>,
+    /// The one-based callback parameter that is the player; `None` means no player and
+    /// every parameter is client-controlled.
+    pub player: Option<usize>,
+}
+
+impl Default for HandlerShape {
+    fn default() -> Self {
+        Self {
+            callback: None,
+            player: Some(1),
+        }
+    }
+}
+
+impl HandlerShape {
+    /// Split a callback's raw parameter names into client parameters and the player.
+    ///
+    /// A leading `self` is removed first, so methods keep their existing shape. The
+    /// remaining parameters lose the one at `player`, when one is configured.
+    #[must_use]
+    pub fn split_params(&self, names: &[String]) -> (Vec<String>, Option<String>) {
+        let names = if names.first().is_some_and(|name| name == "self") {
+            &names[1..]
+        } else {
+            names
+        };
+        let player_index = self.player.map(|index| index - 1);
+        let player = player_index.and_then(|index| names.get(index).cloned());
+        let params = names
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| Some(*index) != player_index)
+            .map(|(_, name)| name.clone())
+            .collect();
+        (params, player)
+    }
+}
+
 /// A compiled project taint model.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CallModel {
-    handlers: Vec<String>,
+    handlers: Vec<(String, HandlerShape)>,
     sources: Vec<String>,
     result_propagators: Vec<String>,
     argument_propagators: Vec<(String, usize)>,
@@ -50,10 +93,18 @@ impl CallModel {
             && self.sanitizers.is_empty()
     }
 
-    /// Add a handler registration call path.
+    /// Add a handler registration call path with the default shape: the last argument
+    /// is the callback and its first parameter is the player.
     #[must_use]
-    pub fn with_handler(mut self, path: impl Into<String>) -> Self {
-        self.handlers.push(path.into().to_ascii_lowercase());
+    pub fn with_handler(self, path: impl Into<String>) -> Self {
+        self.with_handler_shape(path, HandlerShape::default())
+    }
+
+    /// Add a handler registration call path with an explicit callback and player shape.
+    #[must_use]
+    pub fn with_handler_shape(mut self, path: impl Into<String>, shape: HandlerShape) -> Self {
+        self.handlers
+            .push((path.into().to_ascii_lowercase(), shape));
         self
     }
 
@@ -95,12 +146,19 @@ impl CallModel {
         self
     }
 
+    /// The shape of the first configured handler that matches this call path.
+    #[must_use]
+    pub fn handler_shape(&self, path: &[String]) -> Option<HandlerShape> {
+        self.handlers
+            .iter()
+            .find(|(selector, _)| matches_path(selector, path))
+            .map(|(_, shape)| *shape)
+    }
+
     /// Whether the call registers a configured handler.
     #[must_use]
     pub fn matches_handler(&self, path: &[String]) -> bool {
-        self.handlers
-            .iter()
-            .any(|selector| matches_path(selector, path))
+        self.handler_shape(path).is_some()
     }
 
     /// Whether a call is a configured sanitizer.

@@ -5,7 +5,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use plut_rules::{gb101, gb103, gb105, gb113, project_handler_seeds};
+use plut_rules::{gb101, gb103, gb105, gb110, gb113, project_handler_seeds};
 
 use support::fixture;
 
@@ -144,6 +144,65 @@ fn gb113_follows_a_configured_wrapper_callback_into_a_module() {
     let switches = BTreeMap::from([("GB113".to_owned(), "on".to_owned())]);
     let model = plut_taint::CallModel::empty().with_handler("Net.Register");
     let findings = gb113::check_with(&fixture.project, &fixture.sources, &switches, &model);
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn gb101_follows_a_custom_shape_wrapper_callback_in_a_module() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Net.Register(Handlers.onValue, \"buy\")",
+        "local Handlers = {}\n\
+         function Handlers.onValue(price)\n\
+         \tlocal coins = Owner.leaderstats.Coins\n\
+         \tcoins.Value -= price\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::empty().with_handler_shape(
+        "Net.Register",
+        plut_taint::HandlerShape {
+            callback: Some(1),
+            player: None,
+        },
+    );
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb110_follows_a_custom_shape_wrapper_callback() {
+    let fixture = fixture(
+        "Net.Register(function(amount)\n\
+         \tDataStore:SetAsync(\"key\", amount)\n\
+         end, \"save\")",
+        "return {}",
+    );
+
+    let switches = BTreeMap::from([("GB110".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::empty().with_handler_shape(
+        "Net.Register",
+        plut_taint::HandlerShape {
+            callback: Some(1),
+            player: None,
+        },
+    );
+    let findings = gb110::check_project_with(&fixture.project, &fixture.sources, &switches, &model);
 
     assert_eq!(findings.len(), 1, "{findings:?}");
 }

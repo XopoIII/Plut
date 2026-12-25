@@ -57,23 +57,18 @@ pub(super) fn seed_handlers(
                 continue;
             };
 
-            // A handler's first parameter is the player, and a method also receives
-            // `self` before that.
-            let skip = if function.params.first().is_some_and(|name| name == "self") {
-                2
-            } else {
-                1
+            let shape = plut_taint::HandlerShape {
+                callback: None,
+                player: path.player(),
             };
+            let (params, player) = shape.split_params(&function.params);
             let guarded = body_ownership.is_some_and(|sanitizers| {
                 crate::guard::has_ownership_check(&function.body, sanitizers)
             });
             let handler = plut_taint::Handler {
-                params: function.params.iter().skip(skip).cloned().collect(),
+                params,
                 body: function.body.clone(),
-                player: skip
-                    .checked_sub(1)
-                    .and_then(|index| function.params.get(index))
-                    .cloned(),
+                player,
             };
             let key = Key {
                 file: target,

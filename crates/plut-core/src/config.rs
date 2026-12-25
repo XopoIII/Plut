@@ -19,7 +19,7 @@ pub use models::{
     CustomConfig, Gb117Options, RuleOptions, RuntimeSemantics, SemanticsConfig, TraceConfig,
 };
 pub use run::{DEFAULT_EXCLUDES, RunConfig};
-pub use taint::{Selector, TaintConfig};
+pub use taint::{HandlerSpec, Selector, TaintConfig};
 
 /// Project-level configuration, read from `plut.toml` at the project root.
 #[derive(Debug, Clone, Default, Deserialize)]
