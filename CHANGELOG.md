@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.26.0 - 2026-12-25
+
+### Added
+
+- Remote wrapper inference: the project scan inspects exported module functions and
+  detects a callback parameter passed to `OnServerEvent:Connect`, `:Once` or
+  `OnServerInvoke =`, directly or through a simple forwarding closure. Calls to that
+  wrapper then seed the callback as a remote handler with the inferred callback argument
+  position and player parameter shape, without a `[taint] handlers` entry.
+- `plut trace` and `plut trace --stats` include inferred wrapper handlers alongside direct
+  and configured handlers.
+
 ## v2.25.0 - 2026-12-25
 
 ### Added
