@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.23.0 - 2026-12-25
+
+### Added
+
+- Project-resolved handler bodies in the token-based rules: `GB101`, `GB105`, `GB107`,
+  `GB109`, `GB905` and `GB906` now analyze a named handler whose body lives in a required
+  module (`Remote.OnServerEvent:Connect(Handlers.onValue)`). `GB103` and `GB113` follow
+  the same named targets and configured wrapper calls into the modules they call.
+- `[taint] handlers` now feeds every handler-based rule. A callback passed to a wrapper
+  call such as `Net.Register("buy", function(player, price) ... end)` is treated as a
+  server handler with the first parameter as the player and the rest as client data, for
+  a function literal, a same-file named function or a function on a required module.
+- A [Remote wrappers](https://xopoiii.github.io/Plut/guides/wrappers/) guide documents the
+  wrapper registration call, the required callback shape, `plut trace` verification and
+  the limits.
+
 ## v2.22.1 - 2026-12-24
 
 ### Fixed
