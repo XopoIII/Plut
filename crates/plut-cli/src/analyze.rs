@@ -5,9 +5,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use plut_core::{
-    Config, FileKind, Finding, Project, RunContext, SourceFile, source_hash,
-};
+use plut_core::{Config, FileKind, Finding, Project, RunContext, SourceFile, source_hash};
 use plut_rules::{FileCtx, TargetMask};
 use plut_syntax::{LexedFile, ParsedFile};
 use rayon::prelude::*;
