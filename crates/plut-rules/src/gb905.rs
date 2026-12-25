@@ -15,11 +15,11 @@ use plut_core::{Finding, Project, Severity, SourceFile};
 use plut_syntax::LexedFile;
 
 use crate::gb101::calls;
-use crate::gb101::handler::{Handler, is_handler};
+use crate::gb101::handler::{self, Handler};
 use crate::gb103::flow;
 use crate::gb901::{dependencies_contain_keepblox, depends_on_keepblox};
 use crate::tokens::Significant;
-use crate::{ContextMask, FileCtx, Rule, RuleMeta, finding};
+use crate::{ContextMask, FileCtx, HandlerSeed, Rule, RuleMeta, finding};
 
 static META: RuleMeta = RuleMeta {
     id: "GB905",
@@ -43,6 +43,12 @@ impl Rule for Gb905 {
     }
 
     fn check(&self, ctx: &FileCtx<'_>) -> Vec<Finding> {
+        Self::check_with(ctx, &[])
+    }
+}
+
+impl Gb905 {
+    fn check_with(ctx: &FileCtx<'_>, seeds: &[HandlerSeed]) -> Vec<Finding> {
         if !META.contexts.contains(ctx.file.run_context) || !depends_on_keepblox(ctx) {
             return Vec::new();
         }
@@ -51,10 +57,7 @@ impl Rule for Gb905 {
         let functions = calls::collect(&tokens);
         let mut out: Vec<Finding> = Vec::new();
 
-        let mut queue: Vec<Handler> = (0..tokens.len())
-            .filter(|index| is_handler(&tokens, *index))
-            .filter_map(|index| Handler::parse(&tokens, index))
-            .collect();
+        let mut queue: Vec<Handler> = handler::handlers_for(&tokens, ctx.call_model, seeds);
 
         let mut seen: std::collections::HashSet<(usize, String)> = std::collections::HashSet::new();
 
@@ -116,17 +119,44 @@ pub fn check(
     sources: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_with(
+        project,
+        sources,
+        switches,
+        &plut_taint::CallModel::EMPTY,
+        &[],
+    )
+}
+
+/// Follow the handler shapes a project declares, including a named handler body resolved
+/// in another module.
+#[must_use]
+pub fn check_with(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+    seeds: &[Vec<HandlerSeed>],
+) -> Vec<Finding> {
     if !enabled(switches) || !dependencies_contain_keepblox(&project.dependencies) {
         return Vec::new();
     }
 
-    flow::walk(project, sources, Handler::profile_sinks)
+    let mut out: Vec<Finding> = flow::walk(project, sources, Handler::profile_sinks, model, seeds)
         .into_iter()
         .map(|hit| {
             let (file, lexed) = &sources[hit.file];
             finding_at(file, lexed, hit.span, &hit.via, &hit.sink, &hit.value)
         })
-        .collect()
+        .collect();
+    out.extend(crate::check_seeded(
+        project,
+        sources,
+        model,
+        seeds,
+        Gb905::check_with,
+    ));
+    out
 }
 
 fn finding_at(

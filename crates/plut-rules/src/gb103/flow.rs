@@ -7,10 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 use plut_core::{Project, SourceFile, Span};
 use plut_syntax::LexedFile;
+use plut_taint::CallModel;
 
 use super::{modules, resolve};
+use crate::HandlerSeed;
 use crate::gb101::calls;
-use crate::gb101::handler::{Handler, is_handler};
+use crate::gb101::handler::{self, Handler};
 use crate::tokens::Significant;
 
 /// One sink reached across at least one module hop.
@@ -44,6 +46,8 @@ pub(crate) fn walk(
     project: &Project,
     sources: &[(SourceFile, LexedFile)],
     sinks: SinkFn,
+    model: &CallModel,
+    seeds: &[Vec<HandlerSeed>],
 ) -> Vec<Hit> {
     let files: Vec<&SourceFile> = sources.iter().map(|(file, _)| file).collect();
     let index = resolve::Index::build(project, &files);
@@ -62,7 +66,7 @@ pub(crate) fn walk(
         .map(|(position, tokens)| requires(tokens, &index, position))
         .collect();
 
-    let mut queue = handlers(&significant);
+    let mut queue = handlers(&significant, model, seeds);
 
     let mut found = BTreeSet::new();
     let mut output = Vec::new();
@@ -157,24 +161,24 @@ pub(crate) fn walk(
 }
 
 /// Every remote handler in the project, as an entry point.
-fn handlers(significant: &[Significant<'_>]) -> VecDeque<Work> {
+fn handlers(
+    significant: &[Significant<'_>],
+    model: &CallModel,
+    seeds: &[Vec<HandlerSeed>],
+) -> VecDeque<Work> {
     let mut queue = VecDeque::new();
 
     for (position, tokens) in significant.iter().enumerate() {
-        for token in 0..tokens.len() {
-            if !is_handler(tokens, token) {
-                continue;
-            }
-            if let Some(handler) = Handler::parse(tokens, token) {
-                queue.push_back(Work {
-                    file: position,
-                    start: handler.start,
-                    end: handler.end,
-                    params: handler.params.clone(),
-                    via: Vec::new(),
-                    origin: (position, handler.start),
-                });
-            }
+        let file_seeds = seeds.get(position).map_or(&[][..], Vec::as_slice);
+        for handler in handler::handlers_for(tokens, model, file_seeds) {
+            queue.push_back(Work {
+                file: position,
+                start: handler.start,
+                end: handler.end,
+                params: handler.params,
+                via: Vec::new(),
+                origin: (position, handler.start),
+            });
         }
     }
 

@@ -59,7 +59,11 @@ struct Work {
     locked: bool,
 }
 
-pub(super) fn check(project: &Project, sources: &[(SourceFile, LexedFile)]) -> Vec<Finding> {
+pub(super) fn check(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    model: &plut_taint::CallModel,
+) -> Vec<Finding> {
     let files: Vec<&SourceFile> = sources.iter().map(|(file, _)| file).collect();
     let index = resolve::Index::build(project, &files);
     let data = build_data(sources, &index);
@@ -67,7 +71,7 @@ pub(super) fn check(project: &Project, sources: &[(SourceFile, LexedFile)]) -> V
 
     let mut queue = VecDeque::new();
     let mut seen = HashSet::new();
-    seed_handlers(&data, &fields, &mut queue, &mut seen);
+    seed_handlers(&data, &fields, &mut queue, &mut seen, model);
 
     let mut analyzed = HashSet::new();
     let mut out = Vec::new();
@@ -78,6 +82,7 @@ pub(super) fn check(project: &Project, sources: &[(SourceFile, LexedFile)]) -> V
         &mut seen,
         &mut analyzed,
         &mut out,
+        model,
     );
 
     let mut unique = BTreeSet::new();
@@ -127,12 +132,13 @@ fn seed_handlers(
     fields: &BTreeMap<String, usize>,
     queue: &mut VecDeque<Work>,
     seen: &mut HashSet<(usize, String)>,
+    model: &plut_taint::CallModel,
 ) {
     for (file, item) in data.iter().enumerate() {
         let Some(item) = item.as_ref() else {
             continue;
         };
-        for handler in plut_taint::handlers(&item.parsed.ast) {
+        for handler in plut_taint::handlers_with(&item.parsed.ast, model) {
             let key = format!(
                 "@handler:{}",
                 handler
@@ -152,7 +158,7 @@ fn seed_handlers(
 
         // A dotted handler lives in another module, so the per-file check never sees
         // it. Queue its body for analysis directly.
-        for path in plut_taint::handler_paths(&item.parsed.ast) {
+        for path in plut_taint::handler_paths_with(&item.parsed.ast, model) {
             let Some((target, function)) = resolve_handler(data, fields, file, &path) else {
                 continue;
             };
@@ -182,10 +188,19 @@ fn run_queue(
     seen: &mut HashSet<(usize, String)>,
     analyzed: &mut HashSet<(usize, usize)>,
     out: &mut Vec<Finding>,
+    model: &plut_taint::CallModel,
 ) {
     while let Some(work) = queue.pop_front() {
         if work.analyze {
-            analyze(data, work.file, &work.body, work.locked, analyzed, out);
+            analyze(
+                data,
+                work.file,
+                &work.body,
+                work.locked,
+                analyzed,
+                out,
+                model,
+            );
         }
 
         let Some(item) = data[work.file].as_ref() else {
@@ -214,6 +229,7 @@ fn analyze(
     locked: bool,
     analyzed: &mut HashSet<(usize, usize)>,
     out: &mut Vec<Finding>,
+    model: &plut_taint::CallModel,
 ) {
     let start = body
         .start_position()
@@ -227,7 +243,7 @@ fn analyze(
     let ctx = FileCtx {
         file: &item.source,
         parsed: &item.parsed,
-        call_model: &plut_taint::CallModel::EMPTY,
+        call_model: model,
         dependencies: &[],
     };
     analyze_body(body.block(), &ctx, locked, out);

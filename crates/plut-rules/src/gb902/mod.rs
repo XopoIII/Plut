@@ -167,7 +167,13 @@ pub(crate) fn check_labelled(
         }
     }
 
-    for hit in flow::walk(project, sources, cross_sinks) {
+    for hit in flow::walk(
+        project,
+        sources,
+        cross_sinks,
+        &plut_taint::CallModel::EMPTY,
+        &[],
+    ) {
         let Some(event) = origins.get(&hit.origin) else {
             continue;
         };

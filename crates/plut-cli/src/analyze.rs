@@ -26,7 +26,11 @@ pub(crate) fn project(
     let mut hashes: BTreeMap<std::path::PathBuf, String> = BTreeMap::new();
     let call_model = plut_rules::call_model::from_config(&config.taint);
     let collect_modules = targets.intersects(TargetMask::ROBLOX)
-        && (plut_rules::gb103::enabled(switches)
+        && (plut_rules::gb101::enabled(switches)
+            || plut_rules::gb103::enabled(switches)
+            || plut_rules::gb105::enabled(switches)
+            || plut_rules::gb107::enabled(switches)
+            || plut_rules::gb109::enabled(switches)
             || plut_rules::gb905::enabled(switches)
             || plut_rules::gb906::enabled(switches)
             || plut_rules::gb902::enabled(switches)
@@ -83,6 +87,7 @@ pub(crate) fn project(
             .then(left.line.cmp(&right.line))
     });
 
+    let seeds = plut_rules::project_handler_seeds(project, &modules, &call_model);
     project_rules(
         project,
         &modules,
@@ -90,6 +95,7 @@ pub(crate) fn project(
         config,
         targets,
         &call_model,
+        &seeds,
         &mut findings,
     );
 
@@ -131,6 +137,10 @@ pub(crate) fn project(
     findings
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the project pass needs the project, modules, switches, config, targets, call model, seeds and output"
+)]
 fn project_rules(
     project: &Project,
     modules: &[(SourceFile, LexedFile)],
@@ -138,15 +148,13 @@ fn project_rules(
     config: &Config,
     targets: TargetMask,
     call_model: &plut_taint::CallModel,
+    seeds: &[Vec<plut_rules::HandlerSeed>],
     findings: &mut Vec<Finding>,
 ) {
     let roblox = targets.intersects(TargetMask::ROBLOX);
-    if roblox && plut_rules::gb103::enabled(switches) {
-        findings.extend(plut_rules::gb103::check(project, modules, switches));
-    }
-    if roblox && plut_rules::gb905::enabled(switches) {
-        findings.extend(plut_rules::gb905::check(project, modules, switches));
-    }
+    findings.extend(seeded_rules(
+        roblox, project, modules, switches, call_model, seeds,
+    ));
     if roblox && plut_rules::gb110::enabled(switches) {
         findings.extend(plut_rules::gb110::check_project_with(
             project, modules, switches, call_model,
@@ -156,9 +164,6 @@ fn project_rules(
         findings.extend(plut_rules::gb111::check_project_with(
             project, modules, switches, call_model,
         ));
-    }
-    if roblox && plut_rules::gb113::enabled(switches) {
-        findings.extend(plut_rules::gb113::check(project, modules, switches));
     }
     if roblox && plut_rules::gb114::enabled(switches) {
         findings.extend(plut_rules::gb114::check_project_with(
@@ -171,9 +176,6 @@ fn project_rules(
         ));
     }
     findings.extend(taint_model(roblox, project, modules, switches, config));
-    if roblox && plut_rules::gb906::enabled(switches) {
-        findings.extend(plut_rules::gb906::check(project, modules, switches));
-    }
     if roblox && plut_rules::gb117::enabled(switches) {
         // The project pass owns GB117: it resolves named handlers and reads the
         // configured remote list. Drop the per-file findings, which only saw the
@@ -212,6 +214,61 @@ fn project_rules(
         findings.retain(|finding| !plut_rules::gb902::supersedes(finding, &specific));
         findings.extend(specific);
     }
+}
+
+/// The handler-based rules that also run on project-resolved handler bodies.
+fn seeded_rules(
+    roblox: bool,
+    project: &Project,
+    modules: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    call_model: &plut_taint::CallModel,
+    seeds: &[Vec<plut_rules::HandlerSeed>],
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+
+    if roblox && plut_rules::gb101::enabled(switches) {
+        findings.extend(plut_rules::gb101::check_project(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb103::enabled(switches) {
+        findings.extend(plut_rules::gb103::check_with(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb105::enabled(switches) {
+        findings.extend(plut_rules::gb105::check_project(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb107::enabled(switches) {
+        findings.extend(plut_rules::gb107::check_project(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb109::enabled(switches) {
+        findings.extend(plut_rules::gb109::check_project(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb905::enabled(switches) {
+        findings.extend(plut_rules::gb905::check_with(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb906::enabled(switches) {
+        findings.extend(plut_rules::gb906::check_with(
+            project, modules, switches, call_model, seeds,
+        ));
+    }
+    if roblox && plut_rules::gb113::enabled(switches) {
+        findings.extend(plut_rules::gb113::check_with(
+            project, modules, switches, call_model,
+        ));
+    }
+
+    findings
 }
 
 /// The project-level `GB120` pass, kept out of `project_rules` so its branch count

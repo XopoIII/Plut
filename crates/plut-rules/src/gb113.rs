@@ -73,8 +73,20 @@ pub fn check(
     sources: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_with(project, sources, switches, &plut_taint::CallModel::EMPTY)
+}
+
+/// Follow a remote handler into local and required functions, including a callback
+/// passed to a `[taint] handlers` wrapper, and report a race in a callee body.
+#[must_use]
+pub fn check_with(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
-    cross::check(project, sources)
+    cross::check(project, sources, model)
 }

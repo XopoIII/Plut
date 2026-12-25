@@ -64,11 +64,30 @@ pub fn check(
     sources: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_with(
+        project,
+        sources,
+        switches,
+        &plut_taint::CallModel::EMPTY,
+        &[],
+    )
+}
+
+/// Follow the handler shapes a project declares, including a callback passed to a
+/// `[taint] handlers` wrapper and a named handler body in another module.
+#[must_use]
+pub fn check_with(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+    seeds: &[Vec<crate::HandlerSeed>],
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
 
-    flow::walk(project, sources, Handler::sinks)
+    flow::walk(project, sources, Handler::sinks, model, seeds)
         .into_iter()
         .map(|hit| {
             finding(

@@ -43,6 +43,7 @@ const sidebar = [
 			'guides/studio',
 			'guides/place',
 			'guides/backdoors',
+			'guides/wrappers',
 			'guides/trace',
 			'guides/outside-roblox',
 			'guides/compiled-output',

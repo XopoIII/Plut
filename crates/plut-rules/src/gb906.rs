@@ -18,11 +18,11 @@ use plut_syntax::LexedFile;
 use plut_syntax::full_moon::tokenizer::Symbol;
 
 use crate::gb101::calls;
-use crate::gb101::handler::{Handler, is_handler};
+use crate::gb101::handler::{self, Handler};
 use crate::gb101::scan::{call_at, guarded_mask, tainted_in};
 use crate::gb103::flow;
 use crate::tokens::Significant;
-use crate::{ContextMask, FileCtx, Rule, RuleMeta, finding};
+use crate::{ContextMask, FileCtx, HandlerSeed, Rule, RuleMeta, finding};
 
 /// `GB906` is a project-level rule: it also follows a write through a required module.
 pub static GB906: RuleMeta = RuleMeta {
@@ -47,6 +47,12 @@ impl Rule for Gb906 {
     }
 
     fn check(&self, ctx: &FileCtx<'_>) -> Vec<Finding> {
+        Self::check_with(ctx, &[])
+    }
+}
+
+impl Gb906 {
+    fn check_with(ctx: &FileCtx<'_>, seeds: &[HandlerSeed]) -> Vec<Finding> {
         if !GB906.contexts.contains(ctx.file.run_context) || !depends_on_profile(ctx.dependencies) {
             return Vec::new();
         }
@@ -54,10 +60,7 @@ impl Rule for Gb906 {
         let tokens = Significant::new(ctx.parsed);
         let functions = calls::collect(&tokens);
         let mut out: Vec<Finding> = Vec::new();
-        let mut queue: Vec<Handler> = (0..tokens.len())
-            .filter(|index| is_handler(&tokens, *index))
-            .filter_map(|index| Handler::parse(&tokens, index))
-            .collect();
+        let mut queue: Vec<Handler> = handler::handlers_for(&tokens, ctx.call_model, seeds);
         let mut seen = std::collections::HashSet::new();
 
         while let Some(body) = queue.pop() {
@@ -117,11 +120,30 @@ pub fn check(
     sources: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
+    check_with(
+        project,
+        sources,
+        switches,
+        &plut_taint::CallModel::EMPTY,
+        &[],
+    )
+}
+
+/// Follow the handler shapes a project declares, including a named handler body resolved
+/// in another module.
+#[must_use]
+pub fn check_with(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+    seeds: &[Vec<HandlerSeed>],
+) -> Vec<Finding> {
     if !enabled(switches) || !dependencies_contain_profile(&project.dependencies) {
         return Vec::new();
     }
 
-    flow::walk(project, sources, profile_sinks)
+    let mut out: Vec<Finding> = flow::walk(project, sources, profile_sinks, model, seeds)
         .into_iter()
         .map(|hit| {
             let (file, lexed) = &sources[hit.file];
@@ -150,7 +172,15 @@ pub fn check(
                 ..Default::default()
             }
         })
-        .collect()
+        .collect();
+    out.extend(crate::check_seeded(
+        project,
+        sources,
+        model,
+        seeds,
+        Gb906::check_with,
+    ));
+    out
 }
 
 fn profile_sinks(

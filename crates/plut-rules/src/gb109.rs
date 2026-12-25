@@ -5,12 +5,16 @@
 //! the assembly velocities moves a part, and `PivotTo`/`MoveTo` move a character. The client then
 //! chooses where it is, which is a teleport, a fly or a noclip with the server's permission.
 
-use plut_core::{Finding, Severity};
+use std::collections::BTreeMap;
+
+use plut_core::{Finding, Project, Severity, SourceFile};
+use plut_syntax::LexedFile;
+use plut_taint::CallModel;
 
 use crate::gb101::calls;
-use crate::gb101::handler::{Handler, is_handler};
+use crate::gb101::handler::{self, Handler};
 use crate::tokens::Significant;
-use crate::{ContextMask, FileCtx, Rule, RuleMeta, finding};
+use crate::{ContextMask, FileCtx, HandlerSeed, Rule, RuleMeta, finding};
 
 static META: RuleMeta = RuleMeta {
     id: "GB109",
@@ -34,6 +38,12 @@ impl Rule for Gb109 {
     }
 
     fn check(&self, ctx: &FileCtx<'_>) -> Vec<Finding> {
+        Self::check_with(ctx, &[])
+    }
+}
+
+impl Gb109 {
+    fn check_with(ctx: &FileCtx<'_>, seeds: &[HandlerSeed]) -> Vec<Finding> {
         if !META.contexts.contains(ctx.file.run_context) {
             return Vec::new();
         }
@@ -42,10 +52,7 @@ impl Rule for Gb109 {
         let functions = calls::collect(&tokens);
         let mut out: Vec<Finding> = Vec::new();
 
-        let mut queue: Vec<Handler> = (0..tokens.len())
-            .filter(|index| is_handler(&tokens, *index))
-            .filter_map(|index| Handler::parse(&tokens, index))
-            .collect();
+        let mut queue: Vec<Handler> = handler::handlers_for(&tokens, ctx.call_model, seeds);
 
         let mut seen: std::collections::HashSet<(usize, String)> = std::collections::HashSet::new();
 
@@ -86,6 +93,33 @@ impl Rule for Gb109 {
 
         out
     }
+}
+
+/// Whether the rule should run under these switches.
+#[must_use]
+pub fn enabled(switches: &BTreeMap<String, String>) -> bool {
+    match switches.get(META.id).map(String::as_str) {
+        Some("off") => false,
+        Some("on") => true,
+        _ => META.default_enabled,
+    }
+}
+
+/// Follow project-resolved handler bodies, such as a named handler in a required module
+/// or a callback passed to a configured wrapper call.
+#[must_use]
+pub fn check_project(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &CallModel,
+    seeds: &[Vec<HandlerSeed>],
+) -> Vec<Finding> {
+    if !enabled(switches) {
+        return Vec::new();
+    }
+
+    crate::check_seeded(project, sources, model, seeds, Gb109::check_with)
 }
 
 #[cfg(test)]

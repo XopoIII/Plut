@@ -8,10 +8,14 @@
 //! It does not claim the code is exploitable. It says the value crossed the boundary and
 //! no check on it is visible in an enclosing condition, which is what a reviewer needs.
 
-use plut_core::{Finding, Severity};
+use std::collections::BTreeMap;
+
+use plut_core::{Finding, Project, Severity, SourceFile};
+use plut_syntax::LexedFile;
+use plut_taint::CallModel;
 
 use crate::tokens::Significant;
-use crate::{ContextMask, FileCtx, Rule, RuleMeta, finding};
+use crate::{ContextMask, FileCtx, HandlerSeed, Rule, RuleMeta, finding};
 
 static META: RuleMeta = RuleMeta {
     id: "GB101",
@@ -35,6 +39,12 @@ impl Rule for Gb101 {
     }
 
     fn check(&self, ctx: &FileCtx<'_>) -> Vec<Finding> {
+        Self::check_with(ctx, &[])
+    }
+}
+
+impl Gb101 {
+    fn check_with(ctx: &FileCtx<'_>, seeds: &[HandlerSeed]) -> Vec<Finding> {
         if !META.contexts.contains(ctx.file.run_context) {
             return Vec::new();
         }
@@ -43,10 +53,7 @@ impl Rule for Gb101 {
         let functions = calls::collect(&tokens);
         let mut out: Vec<Finding> = Vec::new();
 
-        let mut queue: Vec<Handler> = (0..tokens.len())
-            .filter(|index| is_handler(&tokens, *index))
-            .filter_map(|index| Handler::parse(&tokens, index))
-            .collect();
+        let mut queue: Vec<Handler> = handler::handlers_for(&tokens, ctx.call_model, seeds);
 
         let mut seen: std::collections::HashSet<(usize, String)> = std::collections::HashSet::new();
 
@@ -89,12 +96,39 @@ impl Rule for Gb101 {
     }
 }
 
+/// Whether the rule should run under these switches.
+#[must_use]
+pub fn enabled(switches: &BTreeMap<String, String>) -> bool {
+    match switches.get(META.id).map(String::as_str) {
+        Some("off") => false,
+        Some("on") => true,
+        _ => META.default_enabled,
+    }
+}
+
+/// Follow project-resolved handler bodies, such as a named handler in a required module
+/// or a callback passed to a configured wrapper call.
+#[must_use]
+pub fn check_project(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &CallModel,
+    seeds: &[Vec<HandlerSeed>],
+) -> Vec<Finding> {
+    if !enabled(switches) {
+        return Vec::new();
+    }
+
+    crate::check_seeded(project, sources, model, seeds, Gb101::check_with)
+}
+
 pub(crate) mod calls;
 pub(crate) mod handler;
 pub(crate) mod profile;
 pub(crate) mod scan;
 
-use handler::{Handler, is_handler};
+use handler::Handler;
 
 #[cfg(test)]
 mod tests;
