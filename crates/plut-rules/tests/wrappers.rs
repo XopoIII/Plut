@@ -1,5 +1,7 @@
 //! Handler bodies resolved through a wrapper call or a named module handler.
 
+#[path = "wrappers/matrix.rs"]
+mod matrix;
 mod support;
 #[path = "wrappers/varargs.rs"]
 mod varargs;

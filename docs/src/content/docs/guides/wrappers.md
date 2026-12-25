@@ -31,10 +31,15 @@ handler, with the same shape the wrapper gives it:
 
 - the callback argument position is inferred from the wrapper signature;
 - a direct `Connect(callback)` means the callback's first parameter is the player;
+- a local forwarder function or expression passed to `Connect` is followed, and
+  `local handler = callback` aliases are resolved;
 - in `Connect(function(player, ...) callback(player, ...) end)` the argument that receives
   the inner player becomes the player position, and the forwarded `...` keeps the callback
   shape the same as a direct `Connect(callback)`; the callback's own named parameters are
   what the handler rules use;
+- forwarding through `task.spawn(callback, ...)`, `task.defer(callback, ...)`,
+  `task.delay(seconds, callback, ...)` or `pcall(callback, ...)` is inferred the same way,
+  with the player position counted from the callback's arguments;
 - in `Connect(function(player, ...) callback(price) end)` the callback has no player
   parameter, so every parameter is client-controlled.
 
@@ -106,12 +111,13 @@ order, or add it to `[taint] handlers`.
 
 ## Limits
 
-- Automatic inference covers direct parameter registration and a single forwarding
-  closure whose player argument is clear, including forwarding `...` after the player.
-  A wrapper that looks up the callback by string,
-  stores it in a table and registers it elsewhere, re-exports another module, aliases the
-  event through a local before `Connect`, or passes the callback through another function
-  needs `[taint] handlers` or a custom rule.
+- Automatic inference covers direct parameter registration, a local forwarder or alias,
+  and a single forwarding closure whose player argument is clear, including forwarding
+  `...` after the player and forwarding through the known `task.spawn`, `task.defer`,
+  `task.delay` and `pcall` calls. A wrapper that looks up the callback by string, stores it
+  in a table and registers it elsewhere, re-exports another module, aliases the event
+  through a local before `Connect`, or passes the callback through an unknown helper or
+  scheduler needs `[taint] handlers` or a custom rule.
 - `[taint] handlers` adds a registration call; it does not remove the built-in shapes.
 - The wrapper module's own body is not needed to recognize the handler. Its internal
   `Connect` call is still analyzed as ordinary server code.

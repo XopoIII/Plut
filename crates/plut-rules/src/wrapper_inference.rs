@@ -5,8 +5,10 @@
 //! anonymous handler closure with a single callback call whose player argument is clear.
 //! A `...` argument in that call is left alone: in a closure such as
 //! `function(player, ...) callback(player, ...) end` it forwards client arguments after the
-//! player, so the callback shape matches a direct `Connect(callback)`. Anything more
-//! dynamic stays with `[taint] handlers` or a custom rule.
+//! player, so the callback shape matches a direct `Connect(callback)`. A callback call
+//! through `task.spawn`, `task.defer`, `task.delay` or `pcall`, or through a simple local
+//! alias, has the same argument shape. Anything more dynamic stays with `[taint] handlers`
+//! or a custom rule.
 
 use std::collections::BTreeMap;
 
@@ -25,6 +27,13 @@ pub(crate) struct Wrapper {
     pub callback: usize,
     /// The shape of the callback registered by the wrapper.
     pub shape: HandlerShape,
+}
+
+/// A callback-forwarding function body and the name of its player parameter.
+struct Closure {
+    start: usize,
+    end: usize,
+    player: String,
 }
 
 /// Infer wrappers exported by each module. The result is indexed like `significant`.
@@ -111,58 +120,139 @@ fn argument_shape(
     if from == to
         && let Some(name) = tokens.identifier_at(from)
     {
-        let position = parameter_position(definition, name)?;
-        return Some((
-            position,
-            HandlerShape {
-                callback: None,
-                player: Some(1),
-            },
-        ));
+        if let Some(position) = parameter_position(definition, name) {
+            return Some((position, HandlerShape::default()));
+        }
+        if let Some(closure) = local_closure(tokens, definition, name) {
+            return closure_shape(tokens, &closure, definition);
+        }
+        return alias_position(tokens, definition, name, from)
+            .map(|position| (position, HandlerShape::default()));
     }
 
+    let closure = function_literal(tokens, from)?;
+    closure_shape(tokens, &closure, definition)
+}
+
+/// The function literal at `from`, if it is `function (...)`.
+fn function_literal(tokens: &Significant<'_>, from: usize) -> Option<Closure> {
     if !tokens.symbol(from, Symbol::Function) || !tokens.symbol(from + 1, Symbol::LeftParen) {
         return None;
     }
-    let open = from + 1;
+    closure_from_header(tokens, from + 1)
+}
+
+/// The closure for a function whose parameter list starts at `open`.
+fn closure_from_header(tokens: &Significant<'_>, open: usize) -> Option<Closure> {
     let close = tokens.closing_paren(open)?;
-    let inner = parameters(tokens, open, close, false);
-    let player_name = inner.first()?;
+    let params = parameters(tokens, open, close, false);
+    let player = params.first()?.clone();
     let start = close + 1;
     let end = block_end(tokens, start)?;
+    Some(Closure { start, end, player })
+}
 
-    let mut found: Option<(usize, HandlerShape)> = None;
-    for index in start..end {
-        let Some(name) = tokens.identifier_at(index) else {
+/// Resolve `local function forward(...)` or `local forward = function(...)` in a wrapper.
+fn local_closure(
+    tokens: &Significant<'_>,
+    definition: &modules::FnDef,
+    name: &str,
+) -> Option<Closure> {
+    for index in definition.start..definition.end {
+        if !tokens.symbol(index, Symbol::Local) {
             continue;
-        };
-        if index > 0
-            && (tokens.symbol(index - 1, Symbol::Dot) || tokens.symbol(index - 1, Symbol::Colon))
+        }
+        if tokens.symbol(index + 1, Symbol::Function)
+            && tokens.identifier(index + 2, name)
+            && tokens.symbol(index + 3, Symbol::LeftParen)
         {
-            continue;
+            return closure_from_header(tokens, index + 3);
         }
-        let Some(position) = parameter_position(definition, name) else {
-            continue;
-        };
-        let Some(call) = call_at(tokens, index) else {
-            continue;
-        };
-        let player = call
-            .args
-            .iter()
-            .position(|(arg_from, arg_to)| {
-                arg_from == arg_to && tokens.identifier_at(*arg_from) == Some(player_name)
-            })
-            .map(|index| index + 1);
-        let player_used = call.args.iter().any(|(arg_from, arg_to)| {
-            (*arg_from..=*arg_to).any(|token| tokens.identifier_at(token) == Some(player_name))
-        });
-        if player_used && player.is_none() {
-            return None;
+        if tokens.identifier(index + 1, name)
+            && tokens.symbol(index + 2, Symbol::Equal)
+            && tokens.symbol(index + 3, Symbol::Function)
+            && tokens.symbol(index + 4, Symbol::LeftParen)
+        {
+            return closure_from_header(tokens, index + 4);
         }
-        let shape = HandlerShape {
-            callback: None,
-            player,
+    }
+    None
+}
+
+/// Resolve `local cb = callback` before the `Connect` argument at `from`.
+fn alias_position(
+    tokens: &Significant<'_>,
+    definition: &modules::FnDef,
+    name: &str,
+    from: usize,
+) -> Option<usize> {
+    let mut aliases = BTreeMap::new();
+    for index in definition.start..from {
+        update_aliases(tokens, index, definition, &mut aliases);
+    }
+    aliases.get(name).copied()
+}
+
+fn update_aliases(
+    tokens: &Significant<'_>,
+    index: usize,
+    definition: &modules::FnDef,
+    aliases: &mut BTreeMap<String, usize>,
+) {
+    if tokens.symbol(index, Symbol::Local) {
+        let Some(alias) = tokens.identifier_at(index + 1) else {
+            return;
+        };
+        if !tokens.symbol(index + 2, Symbol::Equal) && !tokens.symbol(index + 2, Symbol::Colon) {
+            return;
+        }
+        let end = tokens.statement_end(index);
+        let Some(equal) = (index + 2..=end).find(|token| tokens.symbol(*token, Symbol::Equal))
+        else {
+            return;
+        };
+        let Some(source) = tokens.identifier_at(equal + 1) else {
+            return;
+        };
+        if equal + 1 != end {
+            return;
+        }
+        let chained = aliases.get(source).copied();
+        if let Some(position) = parameter_position(definition, source).or(chained) {
+            aliases.insert(alias.to_owned(), position);
+        }
+        return;
+    }
+
+    let Some(name) = tokens.identifier_at(index) else {
+        return;
+    };
+    if !tokens.symbol(index + 1, Symbol::Equal) {
+        return;
+    }
+    if index > 0
+        && (tokens.symbol(index - 1, Symbol::Local)
+            || tokens.symbol(index - 1, Symbol::Dot)
+            || tokens.symbol(index - 1, Symbol::Colon))
+    {
+        return;
+    }
+    aliases.remove(name);
+}
+
+fn closure_shape(
+    tokens: &Significant<'_>,
+    closure: &Closure,
+    definition: &modules::FnDef,
+) -> Option<(usize, HandlerShape)> {
+    let mut aliases = BTreeMap::new();
+    let mut found: Option<(usize, HandlerShape)> = None;
+
+    for index in closure.start..closure.end {
+        update_aliases(tokens, index, definition, &mut aliases);
+        let Some((position, shape)) = forwarded_shape(tokens, index, closure, definition, &aliases)
+        else {
+            continue;
         };
         match found {
             None => found = Some((position, shape)),
@@ -172,4 +262,87 @@ fn argument_shape(
     }
 
     found
+}
+
+fn forwarded_shape(
+    tokens: &Significant<'_>,
+    index: usize,
+    closure: &Closure,
+    definition: &modules::FnDef,
+    aliases: &BTreeMap<String, usize>,
+) -> Option<(usize, HandlerShape)> {
+    if index > 0
+        && (tokens.symbol(index - 1, Symbol::Dot) || tokens.symbol(index - 1, Symbol::Colon))
+    {
+        return None;
+    }
+    let call = call_at(tokens, index)?;
+    if call.method {
+        return None;
+    }
+
+    if let Some(offset) = scheduler_callback_index(&call.path) {
+        let &(from, to) = call.args.get(offset)?;
+        if from != to {
+            return None;
+        }
+        let name = tokens.identifier_at(from)?;
+        let position = callback_position(name, definition, aliases)?;
+        let forwarded = call.args.get(offset + 1..).unwrap_or(&[]);
+        return shape_from_args(tokens, forwarded, &closure.player, position);
+    }
+
+    if call.path.len() == 1 {
+        let name = tokens.identifier_at(index)?;
+        let position = callback_position(name, definition, aliases)?;
+        return shape_from_args(tokens, &call.args, &closure.player, position);
+    }
+
+    None
+}
+
+/// The argument position at which a known scheduler invokes its callback.
+fn scheduler_callback_index(path: &[String]) -> Option<usize> {
+    match path {
+        [task, action] if task == "task" && matches!(action.as_str(), "spawn" | "defer") => Some(0),
+        [task, action] if task == "task" && action == "delay" => Some(1),
+        [function] if function == "pcall" => Some(0),
+        _ => None,
+    }
+}
+
+fn callback_position(
+    name: &str,
+    definition: &modules::FnDef,
+    aliases: &BTreeMap<String, usize>,
+) -> Option<usize> {
+    if let Some(position) = parameter_position(definition, name) {
+        return Some(position);
+    }
+    aliases.get(name).copied()
+}
+
+fn shape_from_args(
+    tokens: &Significant<'_>,
+    args: &[(usize, usize)],
+    player_name: &str,
+    callback: usize,
+) -> Option<(usize, HandlerShape)> {
+    let player = args
+        .iter()
+        .position(|(from, to)| from == to && tokens.identifier_at(*from) == Some(player_name))
+        .map(|index| index + 1);
+    let player_used = args.iter().any(|(from, to)| {
+        (*from..=*to).any(|token| tokens.identifier_at(token) == Some(player_name))
+    });
+    if player_used && player.is_none() {
+        return None;
+    }
+    Some((
+        callback,
+        HandlerShape {
+            callback: None,
+            player,
+        },
+    ))
 }
