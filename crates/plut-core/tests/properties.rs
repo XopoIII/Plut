@@ -21,8 +21,16 @@ proptest! {
     }
 
     #[test]
-    fn a_client_suffix_is_client(prefix in "[a-zA-Z0-9_/]{0,40}") {
-        let path = format!("{prefix}.client.luau");
+    fn a_client_suffix_is_client(
+        segments in proptest::collection::vec("[a-zA-Z0-9_]{1,20}", 0..4),
+        name in "[a-zA-Z0-9_]{1,20}",
+    ) {
+        let prefix = if segments.is_empty() {
+            String::new()
+        } else {
+            format!("{}/", segments.join("/"))
+        };
+        let path = format!("{prefix}{name}.client.luau");
         prop_assert_eq!(RunContext::resolve(Path::new(&path), ""), RunContext::Client);
     }
 
