@@ -296,7 +296,14 @@ fn seed_parameter(
     } else {
         position
     };
-    let Some(name) = function.params.get(slot) else {
+    // An argument past the named parameters lands in `...` when the callee is variadic.
+    let name = function.params.get(slot).or_else(|| {
+        function
+            .params
+            .last()
+            .filter(|last| last.as_str() == plut_taint::VARARG && slot >= function.params.len())
+    });
+    let Some(name) = name else {
         return;
     };
 

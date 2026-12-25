@@ -1,6 +1,7 @@
 //! Token scans shared by the handler rules: calls, guards and taint lookups.
 
 use plut_syntax::full_moon::tokenizer::Symbol;
+use plut_taint::VARARG;
 
 use crate::tokens::Significant;
 
@@ -285,11 +286,49 @@ pub(crate) fn tainted_direct(
             continue;
         }
         if depth == 0
-            && tokens
+            && (tokens
                 .identifier_at(index)
                 .is_some_and(|value| tainted.iter().any(|known| known == value))
+                || (tokens.symbol(index, Symbol::Ellipsis)
+                    && tainted.iter().any(|known| known == VARARG)
+                    && !count_select_argument(tokens, index)))
         {
             return true;
+        }
+    }
+
+    false
+}
+
+/// Whether the `...` at `index` is the value argument of `select("#", ...)`.
+///
+/// The count form returns a number, not the client values, so it neither taints the
+/// binding it is assigned to nor says anything about whether those values were checked.
+fn count_select_argument(tokens: &Significant<'_>, index: usize) -> bool {
+    let mut depth = 0usize;
+    let mut cursor = index;
+
+    while cursor > 0 {
+        cursor -= 1;
+        if tokens.symbol(cursor, Symbol::RightParen)
+            || tokens.symbol(cursor, Symbol::RightBrace)
+            || tokens.symbol(cursor, Symbol::RightBracket)
+        {
+            depth += 1;
+        } else if tokens.symbol(cursor, Symbol::LeftParen) {
+            if depth == 0 {
+                if !tokens.identifier(cursor.saturating_sub(1), "select") {
+                    return false;
+                }
+                let first = cursor + 1;
+                return tokens.string_literal_text(first) == Some("#")
+                    && tokens.symbol(first + 1, Symbol::Comma);
+            }
+            depth -= 1;
+        } else if tokens.symbol(cursor, Symbol::LeftBrace)
+            || tokens.symbol(cursor, Symbol::LeftBracket)
+        {
+            depth = depth.saturating_sub(1);
         }
     }
 
@@ -303,10 +342,16 @@ pub(crate) fn tainted_in(
     tainted: &[String],
 ) -> Option<String> {
     (from..=to).find_map(|index| {
-        tokens
+        if let Some(value) = tokens
             .identifier_at(index)
             .filter(|value| tainted.iter().any(|known| known == value))
-            .map(ToOwned::to_owned)
+        {
+            return Some(value.to_owned());
+        }
+        (tokens.symbol(index, Symbol::Ellipsis)
+            && tainted.iter().any(|known| known == VARARG)
+            && !count_select_argument(tokens, index))
+        .then(|| VARARG.to_owned())
     })
 }
 
@@ -323,17 +368,28 @@ pub(crate) fn tainted_in_skipping(
     skip: &str,
 ) -> Option<String> {
     (from..=to).find_map(|index| {
-        tokens
+        if let Some(value) = tokens
             .identifier_at(index)
             .filter(|value| *value != skip)
             .filter(|value| tainted.iter().any(|known| known == value))
-            .map(ToOwned::to_owned)
+        {
+            return Some(value.to_owned());
+        }
+        (tokens.symbol(index, Symbol::Ellipsis)
+            && tainted.iter().any(|known| known == VARARG)
+            && !count_select_argument(tokens, index))
+        .then(|| VARARG.to_owned())
     })
 }
 
 /// Whether the declaration whose `local` is at `index` binds a call that bounds or
 /// validates its argument, such as `math.clamp(value, 1, 100)` or `validate(value)`.
-pub(crate) fn sanitized(tokens: &Significant<'_>, index: usize, end: usize) -> bool {
+pub(crate) fn sanitized(
+    tokens: &Significant<'_>,
+    index: usize,
+    end: usize,
+    validators: &[String],
+) -> bool {
     let Some(equal) = (index + 2..=end).find(|token| tokens.symbol(*token, Symbol::Equal)) else {
         return false;
     };
@@ -364,6 +420,9 @@ pub(crate) fn sanitized(tokens: &Significant<'_>, index: usize, end: usize) -> b
 
     let last = callee.last().copied().unwrap_or_default();
     matches!(last, "validate" | "sanitize" | "normalize")
+        || validators
+            .iter()
+            .any(|validator| validator.as_str() == last)
         || callee == ["math", "clamp"]
         || callee == ["typeof"]
 }

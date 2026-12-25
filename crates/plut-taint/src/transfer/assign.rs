@@ -16,6 +16,9 @@ use super::lookup::lookup_key;
 use super::ops::compound;
 
 /// Assign a list of local names from the matching expressions.
+///
+/// A trailing `...` or function call expands into every remaining name, so
+/// `local action, index = ...` taints both names.
 pub(super) fn assign_names<'a>(
     names: impl Iterator<Item = &'a plut_syntax::full_moon::tokenizer::TokenReference>,
     values: impl Iterator<Item = &'a Expression>,
@@ -23,9 +26,35 @@ pub(super) fn assign_names<'a>(
     model: &CallModel,
 ) {
     let expressions: Vec<&Expression> = values.collect();
+    let tail = expressions
+        .last()
+        .copied()
+        .filter(|expression| expands(expression));
+
     for (index, name) in names.enumerate() {
         let binding = Binding::new(name.token().to_string());
-        assign_expression(&binding, expressions.get(index).copied(), state, model);
+        let source = expressions
+            .get(index)
+            .copied()
+            .or_else(|| tail.filter(|_| index >= expressions.len()));
+        assign_expression(&binding, source, state, model);
+    }
+}
+
+/// Whether a Lua expression in the last position can produce several values.
+pub(super) fn expands(expression: &Expression) -> bool {
+    match expression {
+        Expression::Symbol(token) => matches!(
+            token.token().token_type(),
+            TokenType::Symbol {
+                symbol: plut_syntax::full_moon::tokenizer::Symbol::Ellipsis
+            }
+        ),
+        Expression::FunctionCall(_) => true,
+        Expression::Parentheses {
+            expression: inner, ..
+        } => expands(inner),
+        _ => false,
     }
 }
 

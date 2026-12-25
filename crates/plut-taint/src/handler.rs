@@ -28,10 +28,15 @@ use crate::model::{CallModel, HandlerShape, call_arguments, call_name};
 use crate::state::{Binding, State};
 use crate::tags::Tags;
 
+/// The binding name for a function's `...` varargs, both as a parameter and as an
+/// expression. It cannot collide with a Luau identifier.
+pub const VARARG: &str = "...";
+
 /// One handler body and the client-controlled parameters after `player`.
 #[derive(Debug, Clone)]
 pub struct Handler {
-    /// The parameters the client can control.
+    /// The parameters the client can control. A trailing [`VARARG`] entry means the
+    /// handler accepts `...` and every value in it is client-controlled.
     pub params: Vec<String>,
     /// The handler body.
     pub body: FunctionBody,
@@ -63,12 +68,11 @@ impl Handler {
     #[must_use]
     pub fn parameter_range(&self, name: &str) -> Option<(usize, usize)> {
         self.body.parameters().iter().find_map(|parameter| {
-            let Parameter::Name(token) = parameter else {
-                return None;
+            let token = match parameter {
+                Parameter::Name(token) if token.token().to_string() == name => token,
+                Parameter::Ellipsis(token) if name == VARARG => token,
+                _ => return None,
             };
-            if token.token().to_string() != name {
-                return None;
-            }
             Some((
                 token.token().start_position().bytes(),
                 token.token().end_position().bytes(),
@@ -210,7 +214,8 @@ impl<'a> Collect<'a> {
             .iter()
             .filter_map(|parameter| match parameter {
                 Parameter::Name(token) => Some(token.token().to_string()),
-                Parameter::Ellipsis(_) | _ => None,
+                Parameter::Ellipsis(_) => Some(VARARG.to_owned()),
+                _ => None,
             })
             .collect();
         let (params, player) = shape.split_params(&names);

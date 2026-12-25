@@ -156,6 +156,18 @@ fn print_coverage(out: &mut String, coverage: &plut_rules::Coverage, theme: Them
         theme.paint(Role::Strong, true, &coverage.reaching_sink.to_string()),
         theme.paint(Role::Muted, false, &coverage.handlers.to_string())
     );
+    if coverage.handlers > 0 && coverage.client_argument == 0 {
+        write_line!(
+            out,
+            "{} {}",
+            theme.paint(Role::Accent, true, "warning:"),
+            theme.paint(
+                Role::Muted,
+                false,
+                "handlers were found but none has a modeled client argument; zero findings here does not mean the handlers are clean"
+            )
+        );
+    }
 }
 
 fn trace_handlers(
@@ -202,6 +214,9 @@ fn trace_handlers(
             .filter_map(|parameter| match parameter {
                 plut_syntax::full_moon::ast::Parameter::Name(token) => {
                     Some(token.token().to_string())
+                }
+                plut_syntax::full_moon::ast::Parameter::Ellipsis(_) => {
+                    Some(plut_taint::VARARG.to_owned())
                 }
                 _ => None,
             })

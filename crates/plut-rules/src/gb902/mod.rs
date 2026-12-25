@@ -285,7 +285,7 @@ fn labelled(
             };
             let end = tokens.statement_end(index);
 
-            if sanitized(tokens, index, end) {
+            if sanitized(tokens, index, end, &[]) {
                 labels.remove(name);
                 continue;
             }

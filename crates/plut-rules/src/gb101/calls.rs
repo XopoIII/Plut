@@ -75,8 +75,20 @@ pub(crate) fn find(
         else {
             continue;
         };
+        let target_params = &functions[target].params;
 
         for param in call.arguments {
+            // More arguments than named parameters reach `...` when the callee is variadic.
+            let param = if param < target_params.len() {
+                param
+            } else if target_params
+                .last()
+                .is_some_and(|last| last == plut_taint::VARARG)
+            {
+                target_params.len() - 1
+            } else {
+                continue;
+            };
             out.push(Call { target, param });
         }
     }

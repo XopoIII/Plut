@@ -415,6 +415,17 @@ pub(crate) fn parameters(
             continue;
         }
 
+        // `...` is a client-controlled parameter too, kept under a name no Luau
+        // identifier can collide with so the token rules can follow it.
+        if tokens.symbol(index, Symbol::Ellipsis) {
+            if !(first && skip_first) {
+                params.push(plut_taint::VARARG.to_owned());
+            }
+            first = false;
+            index += 1;
+            continue;
+        }
+
         let Some(name) = tokens.identifier_at(index) else {
             index += 1;
             continue;

@@ -51,7 +51,10 @@ coverage: 9/42 (21.4%)
 The first number is the denominator: every server handler found in the project. A handler
 "reaches a modeled sink" when a tainted argument or receiver reaches a call the engine
 treats as authoritative. The count follows the project call graph: a handler that
-forwards to a module is counted when the module reaches a modeled sink.
+forwards to a module is counted when the module reaches a modeled sink. A handler with
+`...` counts as having a client argument whether it reads the values directly or through
+`select(n, ...)`; when handlers were found and none has a modeled client argument,
+`--stats` prints a warning because zero findings would not mean the handlers are clean.
 
 The built-in sink list is small. Extend it in `plut.toml` for a project's own service
 methods:

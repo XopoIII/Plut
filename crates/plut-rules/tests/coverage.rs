@@ -86,3 +86,21 @@ fn a_handler_with_a_clean_module_call_is_not_covered() {
     assert_eq!(coverage.tainted_argument, 0);
     assert_eq!(coverage.reaching_sink, 0);
 }
+
+#[test]
+fn a_vararg_handler_counts_as_having_a_client_argument() {
+    let fixture = fixture(
+        "Remote.OnServerEvent:Connect(function(player, ...)\n\
+         \tlocal amount = select(1, ...)\n\
+         \tDataStore:SetAsync(\"key\", amount)\n\
+         end)",
+        "return {}",
+    );
+
+    let coverage = trust_boundary_coverage(&fixture.project, &fixture.sources, &[]);
+
+    assert_eq!(coverage.handlers, 1);
+    assert_eq!(coverage.client_argument, 1);
+    assert_eq!(coverage.tainted_argument, 1);
+    assert_eq!(coverage.reaching_sink, 1);
+}

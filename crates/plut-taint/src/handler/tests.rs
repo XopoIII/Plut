@@ -260,3 +260,34 @@ fn finds_a_named_on_server_invoke() {
     assert_eq!(handlers.len(), 1);
     assert_eq!(handlers[0].params, ["data"]);
 }
+
+#[test]
+fn a_vararg_handler_taints_the_ellipsis_binding() {
+    let parsed = ParsedFile::parse(
+        "Remote.OnServerEvent:Connect(function(player, ...)\n\
+         end)",
+    )
+    .expect("parse");
+    let handlers = handlers(&parsed.ast);
+    assert_eq!(handlers.len(), 1);
+    assert_eq!(handlers[0].params, [crate::handler::VARARG]);
+    let state = handlers[0].initial_state();
+    assert!(
+        state
+            .get(&Binding::from(crate::handler::VARARG))
+            .is_tainted()
+    );
+}
+
+#[test]
+fn a_named_handler_keeps_its_named_params_before_the_varargs() {
+    let parsed = ParsedFile::parse(
+        "local function onEvent(player, amount, ...)\n\
+         end\n\
+         Remote.OnServerEvent:Connect(onEvent)",
+    )
+    .expect("parse");
+    let handlers = handlers(&parsed.ast);
+    assert_eq!(handlers.len(), 1);
+    assert_eq!(handlers[0].params, ["amount", crate::handler::VARARG]);
+}

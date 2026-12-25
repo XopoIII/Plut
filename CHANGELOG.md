@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Remote handlers accepting varargs (`function(player, ...)`) are now analyzed. The varargs
+  binding is a client-controlled source in the shared taint engine and in the handler rules
+  (`GB101`, `GB105`, `GB109`, ...): `local amount = ...`, `select(1, ...)`, `{...}`, multi-name
+  locals (`local action, index = ...`) and forwarding `...` into local functions keep the taint.
+  `select("#", ...)` is the argument count and neither taints the value nor marks the varargs
+  as checked.
+- Local functions whose every returned value is clean or checked by a guard (`readAmount`,
+  `validateAim`, ...) are recognized as validators, so validated varargs flows do not produce
+  false positives.
+- `plut trace` lists `...` in handler parameters and `plut trace --stats` counts vararg handlers
+  as having a client argument.
+
 ## v2.27.0 - 2026-12-25
 
 ### Added

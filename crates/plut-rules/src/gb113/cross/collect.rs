@@ -296,6 +296,9 @@ fn parameters(body: &FunctionBody) -> Vec<String> {
         .iter()
         .filter_map(|parameter| match parameter {
             plut_syntax::full_moon::ast::Parameter::Name(token) => Some(token.token().to_string()),
+            plut_syntax::full_moon::ast::Parameter::Ellipsis(_) => {
+                Some(plut_taint::VARARG.to_owned())
+            }
             _ => None,
         })
         .collect()

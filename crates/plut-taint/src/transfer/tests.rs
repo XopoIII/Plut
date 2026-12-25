@@ -219,3 +219,65 @@ fn a_joined_self_and_server_container_is_not_definitely_owned() {
     let item = super::index(joined, TaintValue::tainted(Tags::STRING));
     assert!(item.tags.contains(Tags::CLIENT_SELECTED), "{item:?}");
 }
+
+fn local_in_vararg_function(source: &str) -> (plut_syntax::full_moon::ast::LocalAssignment, State) {
+    let parsed = ParsedFile::parse(&format!("local function f(...)\n\tlocal x = {source}\nend"))
+        .expect("parse");
+    let Some(Stmt::LocalFunction(function)) = parsed.ast.nodes().stmts().next() else {
+        panic!("expected a local function");
+    };
+    let Some(Stmt::LocalAssignment(assignment)) = function.body().block().stmts().next() else {
+        panic!("expected a local assignment");
+    };
+    let mut state = State::default();
+    state.assign(
+        &Binding::from(crate::handler::VARARG),
+        TaintValue::tainted(Tags::NUMBER | Tags::STRING | Tags::TABLE),
+    );
+    (assignment.clone(), state)
+}
+
+fn value_in_vararg_function(source: &str) -> TaintValue {
+    let (assignment, state) = local_in_vararg_function(source);
+    let expr = assignment.expressions().iter().next().expect("expression");
+    expression(expr, &state)
+}
+
+#[test]
+fn ellipsis_reads_the_vararg_binding() {
+    assert!(value_in_vararg_function("...").is_tainted());
+}
+
+#[test]
+fn select_of_values_is_tainted_but_the_count_is_clean() {
+    assert!(value_in_vararg_function("select(1, ...)").is_tainted());
+    assert!(!value_in_vararg_function("select(\"#\", ...)").is_tainted());
+    assert!(!value_in_vararg_function("select(1, \"clean\")").is_tainted());
+}
+
+#[test]
+fn a_table_pack_of_varargs_is_tainted() {
+    let value = value_in_vararg_function("{ ... }");
+    assert!(value.is_tainted());
+    assert!(value.tags.contains(Tags::TABLE));
+}
+
+#[test]
+fn a_multi_name_local_taints_every_name_from_the_vararg() {
+    let parsed = ParsedFile::parse("local function f(...)\n\tlocal first, second = ...\nend")
+        .expect("parse");
+    let Some(Stmt::LocalFunction(function)) = parsed.ast.nodes().stmts().next() else {
+        panic!("expected a local function");
+    };
+    let Some(Stmt::LocalAssignment(assignment)) = function.body().block().stmts().next() else {
+        panic!("expected a local assignment");
+    };
+    let mut state = State::default();
+    state.assign(
+        &Binding::from(crate::handler::VARARG),
+        TaintValue::tainted(Tags::NUMBER | Tags::STRING),
+    );
+    super::statement(&Stmt::LocalAssignment(assignment.clone()), &mut state);
+    assert!(state.get(&Binding::from("first")).is_tainted());
+    assert!(state.get(&Binding::from("second")).is_tainted());
+}

@@ -29,7 +29,7 @@ pub use cfg::{Cfg, Node};
 pub use condition::{ConditionFacts, facts};
 pub use graph::{Edge, FlowGraph, NodeId};
 pub use handler::{
-    Handler, HandlerTarget, handler_paths, handler_paths_with, handlers, handlers_with,
+    Handler, HandlerTarget, VARARG, handler_paths, handler_paths_with, handlers, handlers_with,
     named_target,
 };
 pub use lattice::{Taint, TaintValue};

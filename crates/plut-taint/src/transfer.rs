@@ -12,6 +12,7 @@
 use plut_syntax::full_moon::ast::{
     Call, Expression, Field, FunctionArgs, Index, LastStmt, Stmt, Suffix, TableConstructor, Var,
 };
+use plut_syntax::full_moon::tokenizer::{Symbol, TokenType};
 
 use crate::condition;
 use crate::lattice::TaintValue;
@@ -24,7 +25,7 @@ mod effects;
 mod lookup;
 mod ops;
 
-use assign::{assign_names, assign_variable};
+use assign::{assign_names, assign_variable, expands};
 use effects::{apply_statement_effects, source_value, summary_arguments};
 use ops::{add_tag, binary, join_with, maybe_payload, path_eq, retag, unary, with_tag};
 
@@ -54,8 +55,16 @@ pub fn statement_with(statement: &Stmt, state: &mut State, model: &CallModel) {
         }
         Stmt::Assignment(statement) => {
             let expressions: Vec<&Expression> = statement.expressions().iter().collect();
+            let tail = expressions
+                .last()
+                .copied()
+                .filter(|expression| expands(expression));
             for (index, variable) in statement.variables().iter().enumerate() {
-                assign_variable(variable, expressions.get(index).copied(), state, model);
+                let source = expressions
+                    .get(index)
+                    .copied()
+                    .or_else(|| tail.filter(|_| index >= expressions.len()));
+                assign_variable(variable, source, state, model);
             }
         }
         Stmt::CompoundAssignment(statement) => {
@@ -116,7 +125,29 @@ pub fn expression_with(input: &Expression, state: &State, model: &CallModel) -> 
         Expression::FunctionCall(call) => call_value(call, state, model),
         Expression::IfExpression(if_expression) => if_value(if_expression, state, model),
         Expression::TableConstructor(table) => table_value(table, state, model),
+        Expression::Symbol(token) if is_ellipsis(token) => {
+            state.get(&Binding::new(crate::handler::VARARG))
+        }
         _ => TaintValue::CLEAN,
+    }
+}
+
+fn is_ellipsis(token: &plut_syntax::full_moon::tokenizer::TokenReference) -> bool {
+    matches!(
+        token.token().token_type(),
+        TokenType::Symbol {
+            symbol: Symbol::Ellipsis
+        }
+    )
+}
+
+fn string_literal(expression: &Expression) -> Option<String> {
+    let Expression::String(token) = expression else {
+        return None;
+    };
+    match token.token().token_type() {
+        TokenType::StringLiteral { literal, .. } => Some(literal.to_string()),
+        _ => None,
     }
 }
 
@@ -213,9 +244,7 @@ fn string_field_name(expression: &Expression) -> Option<String> {
         return None;
     };
     match token.token().token_type() {
-        plut_syntax::full_moon::tokenizer::TokenType::StringLiteral { literal, .. } => {
-            Some(literal.to_string())
-        }
+        TokenType::StringLiteral { literal, .. } => Some(literal.to_string()),
         _ => None,
     }
 }
@@ -279,6 +308,13 @@ fn call_value(
 ) -> TaintValue {
     let path = condition::call_path(call);
     let arguments = arguments_value_from_call(call, state, model);
+
+    // `select("#", ...)` returns the argument count, not the values. A guard on the
+    // count says nothing about the content, so the count stays clean and only the
+    // values selected after the index carry the vararg taint.
+    if path_eq(&path, &["select"]) {
+        return select_value(call, state, model);
+    }
 
     if path_eq(&path, &["typeof"]) || path_eq(&path, &["type"]) || path_eq(&path, &["utf8", "len"])
     {
@@ -351,6 +387,37 @@ fn call_value(
     } else {
         maybe_payload(arguments)
     }
+}
+
+/// The value of `select(selector, ...)`: the count form `select("#", ...)` is a number
+/// and clean; any other form joins the values after the selector.
+fn select_value(
+    call: &plut_syntax::full_moon::ast::FunctionCall,
+    state: &State,
+    model: &CallModel,
+) -> TaintValue {
+    let Some(FunctionArgs::Parentheses { arguments, .. }) =
+        call.suffixes().find_map(|suffix| match suffix {
+            Suffix::Call(Call::AnonymousCall(args)) => Some(args.as_ref()),
+            _ => None,
+        })
+    else {
+        return TaintValue::CLEAN;
+    };
+
+    let mut arguments = arguments.iter();
+    let Some(selector) = arguments.next() else {
+        return TaintValue::CLEAN;
+    };
+    if string_literal(selector).as_deref() == Some("#") {
+        return TaintValue::tagged(Tags::NUMBER);
+    }
+
+    let mut value = TaintValue::CLEAN;
+    for argument in arguments {
+        value = value.join(expression_with(argument, state, model));
+    }
+    value
 }
 
 fn call_key(call: &plut_syntax::full_moon::ast::FunctionCall) -> Option<String> {
