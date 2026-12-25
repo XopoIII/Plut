@@ -52,6 +52,8 @@ narrows the run; it does not turn a rule on, so a rule that is off by default st
 | [GB307](/Plut/rules/gb307/) | data-model-destroyed | warning | medium | roblox | 400 | on |
 | [GB308](/Plut/rules/gb308/) | string-growth-in-unbounded-loop | warning | medium | any | 400 | off |
 | [GB309](/Plut/rules/gb309/) | process-receipt-not-idempotent | warning | medium | roblox | 362 | off |
+| [GB310](/Plut/rules/gb310/) | purchase-finished-trusted | warning | high | roblox | 807 | on |
+| [GB311](/Plut/rules/gb311/) | client-reported-purchase-grant | warning | medium | roblox | 807 | on |
 | [GB401](/Plut/rules/gb401/) | connection-without-disconnect | warning | medium | any | 401 | off |
 | [GB402](/Plut/rules/gb402/) | busy-loop-without-yield | warning | medium | any | 835 | off |
 | [GB403](/Plut/rules/gb403/) | ignored-pcall-result | warning | medium | any | 703 | off |

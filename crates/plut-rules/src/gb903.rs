@@ -40,12 +40,14 @@ impl Rule for Gb903 {
 
         let tokens = Significant::new(ctx.parsed);
 
-        // A file that names the purchase id somewhere may keep the check in a helper.
+        // A file that names a receipt id somewhere may keep the check in a helper.
         // Without this, a wrapper around KeepBlox's own decide reads as a bypass.
         if (0..tokens.len()).any(|index| {
-            tokens
-                .identifier_at(index)
-                .is_some_and(|name| name.eq_ignore_ascii_case("purchaseId"))
+            tokens.identifier_at(index).is_some_and(|name| {
+                ["purchaseId", "transferRequestId", "receiptId"]
+                    .iter()
+                    .any(|known| name.eq_ignore_ascii_case(known))
+            })
         }) {
             return Vec::new();
         }
@@ -53,6 +55,37 @@ impl Rule for Gb903 {
         let mut out = Vec::new();
 
         for index in 0..tokens.len() {
+            if tokens.identifier(index, "BindReceiptHandler")
+                && tokens.symbol(index + 1, Symbol::LeftParen)
+                && let Some(close) = tokens.closing_paren(index + 1)
+            {
+                let safe = (index..=close).any(|token| {
+                    tokens.identifier(token, "KeepBlox")
+                        || tokens.identifier(token, "processReceipt")
+                        || tokens
+                            .identifier_at(token)
+                            .is_some_and(|name| name.eq_ignore_ascii_case("purchaseId"))
+                });
+                let literal = (index..=close).any(|token| tokens.symbol(token, Symbol::Function));
+                if !safe
+                    && literal
+                    && let Some(span) = tokens.span(index, close)
+                {
+                    out.push(finding(
+                        &META,
+                        ctx,
+                        span,
+                        "this BindReceiptHandler callback bypasses KeepBlox".to_owned(),
+                        Some(
+                            "Bind the receipt through KeepBlox.processReceipt(store, options) \
+                             instead. It answers a receipt id once and saves the grant before \
+                             confirming it."
+                                .to_owned(),
+                        ),
+                    ));
+                }
+            }
+
             if !tokens.identifier(index, "ProcessReceipt")
                 || !tokens.symbol(index + 1, Symbol::Equal)
             {
@@ -195,6 +228,31 @@ mod tests {
             check(
                 "MarketplaceService.ProcessReceipt = function(receipt) end",
                 false
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn fires_on_a_direct_bind_receipt_handler_in_a_keepblox_project() {
+        assert_eq!(
+            check(
+                "MarketplaceService:BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, function(receipt)\n\
+                 \tplayer.leaderstats.Coins.Value += 100\n\
+                 \treturn Enum.ReceiptDecision.Processed\n\
+                 end)",
+                true
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn ignores_a_bind_receipt_handler_through_keepblox() {
+        assert_eq!(
+            check(
+                "MarketplaceService:BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, KeepBlox.processReceipt(store, {}))",
+                true
             ),
             0
         );

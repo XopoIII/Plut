@@ -493,6 +493,32 @@
       ]
     },
     {
+      "category": "isolation-runtime",
+      "confidence": "high",
+      "cwe": 807,
+      "default": true,
+      "doc": "rules/gb310",
+      "id": "GB310",
+      "name": "purchase-finished-trusted",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": 807,
+      "default": true,
+      "doc": "rules/gb311",
+      "id": "GB311",
+      "name": "client-reported-purchase-grant",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
       "category": "hygiene",
       "confidence": "medium",
       "cwe": 401,

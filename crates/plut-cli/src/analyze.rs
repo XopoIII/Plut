@@ -14,6 +14,10 @@ use rayon::prelude::*;
 
 /// Analyze every file in the project.
 #[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the project pass keeps the per-file and project-rule orchestration in one place"
+)]
 pub(crate) fn project(
     project: &Project,
     rules: &[&dyn plut_rules::Rule],
@@ -23,8 +27,11 @@ pub(crate) fn project(
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut modules = Vec::new();
+    let mut client_modules = Vec::new();
     let mut hashes: BTreeMap<std::path::PathBuf, String> = BTreeMap::new();
     let call_model = plut_rules::call_model::from_config(&config.taint);
+    let collect_clients =
+        targets.intersects(TargetMask::ROBLOX) && plut_rules::gb311::enabled(switches);
     let collect_modules = targets.intersects(TargetMask::ROBLOX)
         && (plut_rules::gb101::enabled(switches)
             || plut_rules::gb103::enabled(switches)
@@ -42,7 +49,8 @@ pub(crate) fn project(
             || plut_rules::gb117::enabled(switches)
             || plut_rules::gb118::enabled(switches)
             || plut_rules::gb119::enabled(switches)
-            || plut_rules::gb120::enabled(switches));
+            || plut_rules::gb120::enabled(switches)
+            || plut_rules::gb311::enabled(switches));
 
     let cache = config.run.cache.then(|| {
         crate::cache::Cache::new(
@@ -67,6 +75,7 @@ pub(crate) fn project(
                 &call_model,
                 targets,
                 collect_modules,
+                collect_clients,
                 cache.as_ref(),
             )
         })
@@ -75,6 +84,7 @@ pub(crate) fn project(
     for outcome in outcomes {
         findings.extend(outcome.findings);
         modules.extend(outcome.modules);
+        client_modules.extend(outcome.client_modules);
         if let Some((path, hash)) = outcome.hash {
             hashes.insert(path, hash);
         }
@@ -91,6 +101,7 @@ pub(crate) fn project(
     project_rules(
         project,
         &modules,
+        &client_modules,
         switches,
         config,
         targets,
@@ -144,6 +155,7 @@ pub(crate) fn project(
 fn project_rules(
     project: &Project,
     modules: &[(SourceFile, LexedFile)],
+    client_modules: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
     config: &Config,
     targets: TargetMask,
@@ -178,6 +190,14 @@ fn project_rules(
     findings.extend(taint_model(
         roblox, project, modules, switches, config, seeds,
     ));
+    if roblox && plut_rules::gb311::enabled(switches) {
+        findings.extend(plut_rules::gb311::check_project_with_clients(
+            project,
+            modules,
+            client_modules,
+            switches,
+        ));
+    }
     if roblox && plut_rules::gb117::enabled(switches) {
         // The project pass owns GB117: it resolves named handlers and reads the
         // configured remote list. Drop the per-file findings, which only saw the
@@ -311,8 +331,12 @@ fn cache_key(
 struct FileOutcome {
     findings: Vec<Finding>,
     modules: Vec<(SourceFile, LexedFile)>,
+    client_modules: Vec<(SourceFile, LexedFile)>,
     hash: Option<(std::path::PathBuf, String)>,
 }
+
+/// Parsed sources in the shape a project rule expects.
+type ModuleSources = Vec<(SourceFile, LexedFile)>;
 
 #[expect(
     clippy::too_many_arguments,
@@ -327,6 +351,7 @@ fn analyze_file(
     call_model: &plut_taint::CallModel,
     targets: TargetMask,
     collect_modules: bool,
+    collect_clients: bool,
     cache: Option<&crate::cache::Cache>,
 ) -> FileOutcome {
     let source = match fs::read_to_string(&file.path) {
@@ -335,6 +360,7 @@ fn analyze_file(
             return FileOutcome {
                 findings: vec![unreadable(&file.relative, &error)],
                 modules: Vec::new(),
+                client_modules: Vec::new(),
                 hash: None,
             };
         }
@@ -346,20 +372,19 @@ fn analyze_file(
     {
         // A project rule still needs the parsed module, so a cached file is re-parsed
         // for that purpose only; its rules are not run again.
-        let modules = if collect_modules {
-            ParsedFile::parse(&source).map_or_default(|parsed| vec![(file.clone(), parsed.lexed())])
-        } else {
-            Vec::new()
-        };
+        let (modules, client_modules) =
+            cached_modules(file, &source, collect_modules, collect_clients);
         return FileOutcome {
             findings,
             modules,
+            client_modules,
             hash: Some((file.relative.clone(), source_digest)),
         };
     }
 
     let mut findings = Vec::new();
     let mut modules = Vec::new();
+    let mut client_modules = Vec::new();
     match file.kind {
         FileKind::Blink if !targets.intersects(TargetMask::ROBLOX) => {}
         FileKind::Blink => findings.extend(blink(file, &source, switches)),
@@ -372,9 +397,11 @@ fn analyze_file(
                 semantics,
                 call_model,
                 collect_modules,
+                collect_clients,
             },
             &mut findings,
             &mut modules,
+            &mut client_modules,
         ),
     }
 
@@ -385,7 +412,38 @@ fn analyze_file(
     FileOutcome {
         findings,
         modules,
+        client_modules,
         hash: Some((file.relative.clone(), source_digest)),
+    }
+}
+
+/// Re-parse a cached file when a project rule needs its tokens.
+fn cached_modules(
+    file: &SourceFile,
+    source: &str,
+    collect_modules: bool,
+    collect_clients: bool,
+) -> (ModuleSources, ModuleSources) {
+    if !collect_modules && !collect_clients {
+        return (Vec::new(), Vec::new());
+    }
+    let Ok(parsed) = ParsedFile::parse(source) else {
+        return (Vec::new(), Vec::new());
+    };
+    if file.run_context == RunContext::Client {
+        let clients = if collect_clients {
+            vec![(file.clone(), parsed.lexed())]
+        } else {
+            Vec::new()
+        };
+        (Vec::new(), clients)
+    } else {
+        let modules = if collect_modules {
+            vec![(file.clone(), parsed.lexed())]
+        } else {
+            Vec::new()
+        };
+        (modules, Vec::new())
     }
 }
 
@@ -398,12 +456,14 @@ struct LuauInput<'a> {
     semantics: &'a plut_core::SemanticsConfig,
     call_model: &'a plut_taint::CallModel,
     collect_modules: bool,
+    collect_clients: bool,
 }
 
 fn luau(
     input: LuauInput<'_>,
     findings: &mut Vec<Finding>,
     modules: &mut Vec<(SourceFile, LexedFile)>,
+    client_modules: &mut Vec<(SourceFile, LexedFile)>,
 ) {
     let LuauInput {
         file,
@@ -413,6 +473,7 @@ fn luau(
         semantics,
         call_model,
         collect_modules,
+        collect_clients,
     } = input;
     match ParsedFile::parse(source) {
         Err(error) => findings.push(unparseable(&file.relative, &error)),
@@ -432,8 +493,14 @@ fn luau(
             }
 
             // A client-only file is never on the other side of a server-side `require`,
-            // so `GB103` only needs the server, shared and unresolved files.
-            if collect_modules && file.run_context != RunContext::Client {
+            // so `GB103` only needs the server, shared and unresolved files. `GB311`
+            // joins a client purchase callback to a server remote handler, so it asks for
+            // the client files separately.
+            if file.run_context == RunContext::Client {
+                if collect_clients {
+                    client_modules.push((file.clone(), parsed.lexed()));
+                }
+            } else if collect_modules {
                 modules.push((file.clone(), parsed.lexed()));
             }
         }

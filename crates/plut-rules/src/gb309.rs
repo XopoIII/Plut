@@ -43,65 +43,153 @@ impl Rule for Gb309 {
         }
 
         let tokens = Significant::new(ctx.parsed);
-        // A helper in the same file may own the check; if the id is named anywhere, the
-        // rule has nothing to say.
+        // A helper in the same file may own the check; if a receipt id is named anywhere,
+        // the rule has nothing to say.
         if (0..tokens.len()).any(|index| {
-            tokens
-                .identifier_at(index)
-                .is_some_and(|name| name.eq_ignore_ascii_case("purchaseId"))
+            tokens.identifier_at(index).is_some_and(|name| {
+                ["purchaseId", "transferRequestId", "receiptId"]
+                    .iter()
+                    .any(|known| name.eq_ignore_ascii_case(known))
+            })
         }) {
             return Vec::new();
         }
 
         let mut out = Vec::new();
 
-        for index in 0..tokens.len() {
-            if !tokens.identifier(index, "ProcessReceipt")
-                || !tokens.symbol(index + 1, Symbol::Equal)
-            {
+        for handler in handlers(&tokens) {
+            if !grants(&tokens, handler.body_start, handler.body_end) {
                 continue;
             }
 
-            let value = index + 2;
-            if !tokens.symbol(value, Symbol::Function) {
-                continue;
-            }
-            let Some(open) =
-                (value + 1..tokens.len()).find(|token| tokens.symbol(*token, Symbol::LeftParen))
-            else {
+            let Some(span) = tokens.span(handler.start, handler.body_end) else {
                 continue;
             };
-            let Some(close) = tokens.closing_paren(open) else {
-                continue;
-            };
-            let body = close + 1;
-            let Some(end) = block_end(&tokens, body) else {
-                continue;
-            };
-
-            if !grants(&tokens, body, end) {
-                continue;
-            }
-
-            let Some(span) = tokens.span(index, end) else {
-                continue;
-            };
-
-            out.push(finding(
-                &META,
-                ctx,
-                span,
-                "this ProcessReceipt handler never checks the purchase id".to_owned(),
-                Some(
+            let (message, help) = if handler.kind == HandlerKind::BindReceiptHandler {
+                (
+                    "this BindReceiptHandler callback never checks the receipt id".to_owned(),
+                    "Record the receipt id (PurchaseId or TransferRequestId) before granting. \
+                     Roblox can call the callback again for the same receipt.",
+                )
+            } else {
+                (
+                    "this ProcessReceipt handler never checks the purchase id".to_owned(),
                     "Record the purchase id before granting, or use a store that does it. \
-                     Roblox can call the handler again for the same receipt."
-                        .to_owned(),
-                ),
-            ));
+                     Roblox can call the handler again for the same receipt.",
+                )
+            };
+
+            out.push(finding(&META, ctx, span, message, Some(help.to_owned())));
         }
 
         out
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HandlerKind {
+    ProcessReceipt,
+    BindReceiptHandler,
+}
+
+struct ReceiptHandler {
+    kind: HandlerKind,
+    start: usize,
+    body_start: usize,
+    body_end: usize,
+}
+
+/// Both receipt callback shapes: `ProcessReceipt = function(...)` and
+/// `BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, function(...))`.
+fn handlers(tokens: &Significant<'_>) -> Vec<ReceiptHandler> {
+    let mut out = Vec::new();
+
+    for index in 0..tokens.len() {
+        if tokens.identifier(index, "ProcessReceipt")
+            && tokens.symbol(index + 1, Symbol::Equal)
+            && tokens.symbol(index + 2, Symbol::Function)
+            && let Some(body) = function_body(tokens, index + 2)
+        {
+            out.push(ReceiptHandler {
+                kind: HandlerKind::ProcessReceipt,
+                start: index,
+                body_start: body.0,
+                body_end: body.1,
+            });
+        }
+
+        if tokens.identifier(index, "BindReceiptHandler")
+            && tokens.symbol(index + 1, Symbol::LeftParen)
+            && let Some(close) = tokens.closing_paren(index + 1)
+            && let Some(argument) = argument_ranges(tokens, index + 1, close).get(1).copied()
+            && let Some(body) = callback_body(tokens, argument.0, argument.1)
+        {
+            out.push(ReceiptHandler {
+                kind: HandlerKind::BindReceiptHandler,
+                start: index,
+                body_start: body.0,
+                body_end: body.1,
+            });
+        }
+    }
+
+    out
+}
+
+fn function_body(tokens: &Significant<'_>, function: usize) -> Option<(usize, usize)> {
+    let open = (function + 1..tokens.len())
+        .take(16)
+        .find(|token| tokens.symbol(*token, Symbol::LeftParen))?;
+    let close = tokens.closing_paren(open)?;
+    let start = close + 1;
+    Some((start, block_end(tokens, start)?))
+}
+
+fn callback_body(tokens: &Significant<'_>, from: usize, to: usize) -> Option<(usize, usize)> {
+    if tokens.symbol(from, Symbol::Function) {
+        return function_body(tokens, from);
+    }
+    if from == to
+        && let Some(name) = tokens.identifier_at(from)
+    {
+        return crate::gb101::handler::definition(tokens, name)
+            .and_then(|open| tokens.closing_paren(open).map(|close| close + 1))
+            .and_then(|start| Some((start, block_end(tokens, start)?)));
+    }
+    None
+}
+
+fn argument_ranges(tokens: &Significant<'_>, open: usize, close: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut start = open + 1;
+
+    for token in open + 1..=close {
+        if token == close {
+            break;
+        }
+        if tokens.symbol(token, Symbol::LeftParen)
+            || tokens.symbol(token, Symbol::LeftBrace)
+            || tokens.symbol(token, Symbol::LeftBracket)
+        {
+            depth += 1;
+        } else if tokens.symbol(token, Symbol::RightParen)
+            || tokens.symbol(token, Symbol::RightBrace)
+            || tokens.symbol(token, Symbol::RightBracket)
+        {
+            depth = depth.saturating_sub(1);
+        } else if tokens.symbol(token, Symbol::Comma) && depth == 0 {
+            if start < token {
+                out.push((start, token - 1));
+            }
+            start = token + 1;
+        }
+    }
+    if start < close {
+        out.push((start, close - 1));
+    }
+
+    out
 }
 
 /// Whether the body writes state or tells a client, which is what a grant looks like.
@@ -223,6 +311,65 @@ mod tests {
                  \tplayer.leaderstats.Coins.Value += 100\n\
                  end",
                 true
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn fires_on_a_bind_receipt_handler_without_the_receipt_id() {
+        assert_eq!(
+            check(
+                "MarketplaceService:BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, function(receipt)\n\
+                 \tlocal player = Players:GetPlayerByUserId(receipt.PlayerId)\n\
+                 \tplayer.leaderstats.Coins.Value += 100\n\
+                 \treturn Enum.ReceiptDecision.Processed\n\
+                 end)",
+                false
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn fires_on_a_named_bind_receipt_callback() {
+        assert_eq!(
+            check(
+                "local function onReceipt(receipt)\n\
+                 \tlocal player = Players:GetPlayerByUserId(receipt.PlayerId)\n\
+                 \tplayer.leaderstats.Coins.Value += 100\n\
+                 end\n\
+                 MarketplaceService:BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, onReceipt)",
+                false
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn ignores_a_bind_receipt_handler_that_checks_the_purchase_id() {
+        assert_eq!(
+            check(
+                "MarketplaceService:BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, function(receipt)\n\
+                 \tif Receipts[receipt.PurchaseId] then return Enum.ReceiptDecision.Processed end\n\
+                 \tplayer.leaderstats.Coins.Value += 100\n\
+                 \treturn Enum.ReceiptDecision.Processed\n\
+                 end)",
+                false
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn ignores_a_transfer_bind_receipt_handler_that_checks_the_transfer_id() {
+        assert_eq!(
+            check(
+                "MarketplaceService:BindReceiptHandler(Enum.ReceiptType.RobuxTransferSender, function(receipt)\n\
+                 \tif Receipts[receipt.TransferRequestId] then return end\n\
+                 \tplayer.leaderstats.Coins.Value += 100\n\
+                 end)",
+                false
             ),
             0
         );

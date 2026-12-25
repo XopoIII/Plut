@@ -120,7 +120,7 @@ pub fn category_for(id: &str) -> Option<Category> {
         101..=111 | 119..=120 => Category::TrustBoundary,
         112..=118 => Category::DataAndConcurrency,
         201..=204 => Category::CodeExecution,
-        301..=309 => Category::IsolationAndRuntime,
+        301..=311 => Category::IsolationAndRuntime,
         401..=404 => Category::Hygiene,
         501..=504 => Category::ClientIntegrity,
         901..=921 => Category::Ecosystem,

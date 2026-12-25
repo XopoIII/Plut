@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- `GB310` (`purchase-finished-trusted`): reports a server `Prompt*PurchaseFinished` handler that
+  grants state, a subscription prompt handler that grants without verifying the subscription,
+  and a client purchase-finished handler that forwards a purchase claim to the server over a
+  remote. A server-side `PromptGamePassPurchaseFinished` handler that checks `wasPurchased` is
+  allowed, as documented by Roblox.
+- `GB311` (`client-reported-purchase-grant`): project-level rule that joins a client
+  `Prompt*PurchaseFinished` handler firing a remote with the server `OnServerEvent` /
+  `OnServerInvoke` handler that grants from it without a server-side purchase check.
+- `GB309` and `GB903` now also understand `MarketplaceService:BindReceiptHandler(...)`
+  callbacks, including named callbacks, alongside `ProcessReceipt`.
+
 ### Fixed
 
 - Remote handlers accepting varargs (`function(player, ...)`) are now analyzed. The varargs

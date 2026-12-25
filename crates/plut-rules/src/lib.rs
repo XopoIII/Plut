@@ -48,6 +48,8 @@ pub mod gb306;
 pub mod gb307;
 pub mod gb308;
 pub mod gb309;
+pub mod gb310;
+pub mod gb311;
 pub mod gb401;
 pub mod gb402;
 pub mod gb403;
@@ -66,6 +68,7 @@ mod guard;
 pub mod idl;
 pub mod luneblox;
 pub mod lute;
+mod marketplace;
 pub mod roblox;
 mod script;
 pub mod secrets;
@@ -297,6 +300,7 @@ static RULES: &[&dyn Rule] = &[
     &gb307::Gb307,
     &gb308::Gb308,
     &gb309::Gb309,
+    &gb310::Gb310,
     &gb401::Gb401,
     &gb402::Gb402,
     &gb403::Gb403,
@@ -347,6 +351,7 @@ pub fn all_meta() -> Vec<&'static RuleMeta> {
     rules.push(&gb120::GB120);
     rules.push(&gb116::GB116);
     rules.push(&gb902::GB902);
+    rules.push(&gb311::GB311);
     rules.push(&idl::GB921);
     rules.sort_by_key(|meta| meta.id);
     rules
@@ -370,6 +375,7 @@ pub fn all_on() -> std::collections::BTreeMap<String, String> {
     switches.insert(gb120::GB120.id.to_owned(), "on".to_owned());
     switches.insert(gb902::GB902.id.to_owned(), "on".to_owned());
     switches.insert(gb116::GB116.id.to_owned(), "on".to_owned());
+    switches.insert(gb311::GB311.id.to_owned(), "on".to_owned());
     switches.insert(idl::GB921.id.to_owned(), "on".to_owned());
 
     switches
