@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.26.1 - 2026-12-25
+
+### Fixed
+
+- Wrapper inference now recognizes a forwarding closure that passes `...` to the callback,
+  such as `Connect(function(player, ...) callback(player, ...) end)`. The callback's own
+  named parameters keep the same shape as a direct `Connect(callback)`, so `GB101` and the
+  other handler rules report the wrapper call without `[taint] handlers`.
+
 ## v2.26.0 - 2026-12-25
 
 ### Added
