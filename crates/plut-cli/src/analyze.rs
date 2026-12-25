@@ -156,26 +156,28 @@ fn project_rules(
         roblox, project, modules, switches, call_model, seeds,
     ));
     if roblox && plut_rules::gb110::enabled(switches) {
-        findings.extend(plut_rules::gb110::check_project_with(
-            project, modules, switches, call_model,
+        findings.extend(plut_rules::gb110::check_project_with_seeds(
+            project, modules, switches, call_model, seeds,
         ));
     }
     if roblox && plut_rules::gb111::enabled(switches) {
-        findings.extend(plut_rules::gb111::check_project_with(
-            project, modules, switches, call_model,
+        findings.extend(plut_rules::gb111::check_project_with_seeds(
+            project, modules, switches, call_model, seeds,
         ));
     }
     if roblox && plut_rules::gb114::enabled(switches) {
-        findings.extend(plut_rules::gb114::check_project_with(
-            project, modules, switches, call_model,
+        findings.extend(plut_rules::gb114::check_project_with_seeds(
+            project, modules, switches, call_model, seeds,
         ));
     }
     if roblox && plut_rules::gb119::enabled(switches) {
-        findings.extend(plut_rules::gb119::check_project_with(
-            project, modules, switches, call_model,
+        findings.extend(plut_rules::gb119::check_project_with_seeds(
+            project, modules, switches, call_model, seeds,
         ));
     }
-    findings.extend(taint_model(roblox, project, modules, switches, config));
+    findings.extend(taint_model(
+        roblox, project, modules, switches, config, seeds,
+    ));
     if roblox && plut_rules::gb117::enabled(switches) {
         // The project pass owns GB117: it resolves named handlers and reads the
         // configured remote list. Drop the per-file findings, which only saw the
@@ -191,8 +193,8 @@ fn project_rules(
     if roblox && plut_rules::gb118::enabled(switches) {
         // The project pass follows the client-selected key into a required module.
         findings.retain(|finding| finding.rule != "GB118");
-        findings.extend(plut_rules::gb118::check_project_with(
-            project, modules, switches, call_model,
+        findings.extend(plut_rules::gb118::check_project_with_seeds(
+            project, modules, switches, call_model, seeds,
         ));
     }
     let mut specific = Vec::new();
@@ -263,8 +265,8 @@ fn seeded_rules(
         ));
     }
     if roblox && plut_rules::gb113::enabled(switches) {
-        findings.extend(plut_rules::gb113::check_with(
-            project, modules, switches, call_model,
+        findings.extend(plut_rules::gb113::check_with_seeds(
+            project, modules, switches, call_model, seeds,
         ));
     }
 
@@ -279,11 +281,12 @@ fn taint_model(
     modules: &[(SourceFile, LexedFile)],
     switches: &BTreeMap<String, String>,
     config: &Config,
+    seeds: &[Vec<plut_rules::HandlerSeed>],
 ) -> Vec<Finding> {
     if !roblox || config.taint.is_empty() || !plut_rules::gb120::enabled(switches) {
         return Vec::new();
     }
-    plut_rules::gb120::check_project(project, modules, switches, &config.taint)
+    plut_rules::gb120::check_project_with_seeds(project, modules, switches, &config.taint, seeds)
 }
 
 /// The cache key: every input that can change a per-file finding.

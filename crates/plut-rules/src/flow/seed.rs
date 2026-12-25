@@ -8,10 +8,16 @@ use plut_syntax::full_moon::node::Node as _;
 use plut_syntax::full_moon::tokenizer::Position;
 use plut_taint::{CallModel, State};
 
+use crate::HandlerSeed;
 use crate::gb113::cross;
+use crate::seeded::ast_handlers;
 
 use super::{Key, Origin, Seed, Work};
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "seeding needs the data, fields, queue, origins, guard list, model and seeds"
+)]
 pub(super) fn seed_handlers(
     data: &[Option<cross::FileData>],
     fields: &BTreeMap<String, usize>,
@@ -20,6 +26,7 @@ pub(super) fn seed_handlers(
     origins: &mut Vec<Origin>,
     body_ownership: Option<&[String]>,
     model: &CallModel,
+    handler_seeds: &[Vec<HandlerSeed>],
 ) {
     let mut seen: BTreeSet<Key> = BTreeSet::new();
 
@@ -85,6 +92,28 @@ pub(super) fn seed_handlers(
             };
             let path = super::trace::sources(&target_item.source, &target_item.parsed, &handler);
             enqueue(target, handler, guarded, origins, path, seeds, queue);
+        }
+
+        let file_seeds = handler_seeds.get(file).map_or(&[][..], Vec::as_slice);
+        for handler in ast_handlers(&item.parsed, file_seeds) {
+            let guarded = body_ownership.is_some_and(|sanitizers| {
+                crate::guard::has_ownership_check(&handler.body, sanitizers)
+            });
+            let key = Key {
+                file,
+                start: start(&handler.body),
+            };
+            let origins = if seen.insert(key) {
+                let origin = origins.len();
+                origins.push(Origin {
+                    client_argument: !handler.params.is_empty(),
+                });
+                BTreeSet::from([origin])
+            } else {
+                BTreeSet::new()
+            };
+            let path = super::trace::sources(&item.source, &item.parsed, &handler);
+            enqueue(file, handler, guarded, origins, path, seeds, queue);
         }
     }
 }

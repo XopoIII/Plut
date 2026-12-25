@@ -63,6 +63,7 @@ pub(super) fn check(
     project: &Project,
     sources: &[(SourceFile, LexedFile)],
     model: &plut_taint::CallModel,
+    handler_seeds: &[Vec<crate::HandlerSeed>],
 ) -> Vec<Finding> {
     let files: Vec<&SourceFile> = sources.iter().map(|(file, _)| file).collect();
     let index = resolve::Index::build(project, &files);
@@ -71,7 +72,7 @@ pub(super) fn check(
 
     let mut queue = VecDeque::new();
     let mut seen = HashSet::new();
-    seed_handlers(&data, &fields, &mut queue, &mut seen, model);
+    seed_handlers(&data, &fields, &mut queue, &mut seen, model, handler_seeds);
 
     let mut analyzed = HashSet::new();
     let mut out = Vec::new();
@@ -133,6 +134,7 @@ fn seed_handlers(
     queue: &mut VecDeque<Work>,
     seen: &mut HashSet<(usize, String)>,
     model: &plut_taint::CallModel,
+    handler_seeds: &[Vec<crate::HandlerSeed>],
 ) {
     for (file, item) in data.iter().enumerate() {
         let Some(item) = item.as_ref() else {
@@ -173,6 +175,25 @@ fn seed_handlers(
                 queue.push_back(Work {
                     file: target,
                     body: function.body.clone(),
+                    analyze: true,
+                    locked: false,
+                });
+            }
+        }
+
+        let file_seeds = handler_seeds.get(file).map_or(&[][..], Vec::as_slice);
+        for handler in crate::seeded::ast_handlers(&item.parsed, file_seeds) {
+            let key = format!(
+                "@handler:{}",
+                handler
+                    .body
+                    .start_position()
+                    .map_or(0, plut_syntax::full_moon::tokenizer::Position::bytes)
+            );
+            if seen.insert((file, key)) {
+                queue.push_back(Work {
+                    file,
+                    body: handler.body,
                     analyze: true,
                     locked: false,
                 });

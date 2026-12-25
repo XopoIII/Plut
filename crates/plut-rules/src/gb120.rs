@@ -58,6 +58,18 @@ pub fn check_project(
     switches: &BTreeMap<String, String>,
     model: &TaintConfig,
 ) -> Vec<Finding> {
+    check_project_with_seeds(project, sources, switches, model, &[])
+}
+
+/// Report configured sinks reached from a handler, including project-resolved handlers.
+#[must_use]
+pub fn check_project_with_seeds(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &TaintConfig,
+    seeds: &[Vec<crate::HandlerSeed>],
+) -> Vec<Finding> {
     if !enabled(switches) || model.is_empty() {
         return Vec::new();
     }
@@ -75,6 +87,7 @@ pub fn check_project(
         None,
         false,
         &call_model,
+        seeds,
     )
 }
 

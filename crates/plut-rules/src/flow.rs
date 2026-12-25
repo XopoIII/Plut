@@ -23,9 +23,9 @@ use plut_syntax::full_moon::tokenizer::Position;
 use plut_syntax::full_moon::visitors::{Visit, Visitor};
 use plut_taint::{CallModel, Cfg, Node, State, TaintValue, transfer};
 
-use crate::FileCtx;
 use crate::gb103::resolve;
 use crate::gb113::cross;
+use crate::{FileCtx, HandlerSeed};
 
 mod coverage;
 use plut_taint::ReturnSummary;
@@ -154,11 +154,12 @@ pub(crate) fn run_model<F>(
     ownership: Option<&[String]>,
     summaries: bool,
     model: &CallModel,
+    seeds: &[Vec<HandlerSeed>],
 ) -> Vec<Finding>
 where
     F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
 {
-    run_with_meta(project, sources, sink, ownership, summaries, model).0
+    run_with_meta(project, sources, sink, ownership, summaries, model, seeds).0
 }
 
 /// Run the walk and also return the handlers that seeded it.
@@ -169,6 +170,7 @@ pub(crate) fn run_with_meta<F>(
     ownership: Option<&[String]>,
     summaries: bool,
     model: &CallModel,
+    handler_seeds: &[Vec<HandlerSeed>],
 ) -> (Vec<Finding>, Vec<Origin>)
 where
     F: FnMut(&FileCtx<'_>, &Node<'_>, &State, bool, &BTreeSet<usize>) -> Vec<Finding>,
@@ -190,6 +192,7 @@ where
         &mut origins,
         body_ownership.as_deref(),
         model,
+        handler_seeds,
     );
 
     let pass = Pass {

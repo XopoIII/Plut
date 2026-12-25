@@ -109,6 +109,18 @@ pub fn check_project_with(
     switches: &BTreeMap<String, String>,
     model: &plut_taint::CallModel,
 ) -> Vec<Finding> {
+    check_project_with_seeds(project, sources, switches, model, &[])
+}
+
+/// Follow a handler with the project call model and project-resolved handler seeds.
+#[must_use]
+pub fn check_project_with_seeds(
+    project: &plut_core::Project,
+    sources: &[(SourceFile, plut_syntax::LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+    seeds: &[Vec<crate::HandlerSeed>],
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
@@ -121,6 +133,7 @@ pub fn check_project_with(
         Some(&sanitizers),
         true,
         model,
+        seeds,
     );
     out.sort_by(|left, right| {
         left.path

@@ -1,6 +1,6 @@
 ---
 title: "Remote wrappers"
-description: "Teach Plut about a networking module that registers OnServerEvent handlers for you."
+description: "How Plut recognizes a networking module that registers OnServerEvent handlers for you, and how to describe the cases it cannot infer."
 ---
 
 A project often connects remotes through a wrapper module instead of calling
@@ -23,24 +23,39 @@ Net.register("buy", function(player, price)
 end)
 ```
 
-Plut sees the direct shapes without any configuration: `OnServerEvent:Connect(...)`,
-`OnServerEvent:Once(...)`, `OnServerInvoke = ...`, Blink `.On(...)`, a local alias of
-the event, a named handler in the same file, and a named handler in a required module
-(`Remote.OnServerEvent:Connect(Handlers.onValue)`).
+Plut recognizes this wrapper automatically. During the project scan it inspects exported
+module functions and finds a parameter passed into `OnServerEvent:Connect`,
+`OnServerEvent:Once` or `OnServerInvoke =`, directly or through a simple forwarding
+closure. Calls to that wrapper's callback argument then seed the callback as a remote
+handler, with the same shape the wrapper gives it:
 
-For a wrapper call, declare its dotted call path in `plut.toml`:
+- the callback argument position is inferred from the wrapper signature;
+- a direct `Connect(callback)` means the callback's first parameter is the player;
+- in `Connect(function(player, ...) callback(player, ...) end)` the argument that receives
+  the inner player becomes the player position;
+- in `Connect(function(player, ...) callback(price) end)` the callback has no player
+  parameter, so every parameter is client-controlled.
+
+There is no configuration needed for that shape. `[taint] handlers` remains the explicit
+fallback and override for wrappers whose flow cannot be inferred, and for naming a handler
+call that lives in code Plut does not follow as a wrapper. The wrapper feeds every
+handler-based rule, including `GB101`, `GB103`, `GB105`, `GB107`, `GB109`, `GB110`,
+`GB111`, `GB112`, `GB113`, `GB114`, `GB118`, `GB119`, `GB120`, `GB905` and `GB906`.
+
+## Explicit fallback
+
+If a wrapper is dynamic, or inference cannot prove its shape, declare its dotted call path
+in `plut.toml`:
 
 ```toml
 [taint]
-handlers = ["Net.register"]
+handlers = ["Net.Register"]
 ```
 
 The last argument is the callback, its first parameter is the player, and every later
 parameter is client-controlled. The callback can be a function literal, a named function
-in the same file, or a function on a required module such as `Handlers.onValue`. The
-configured handler feeds every handler-based rule, including `GB101`, `GB103`, `GB105`,
-`GB107`, `GB109`, `GB110`, `GB111`, `GB112`, `GB113`, `GB114`, `GB118`, `GB119`, `GB120`,
-`GB905` and `GB906`.
+in the same file, or a function on a required module such as `Handlers.onValue`. An
+explicit entry takes precedence over an inferred wrapper with the same call path.
 
 ### Callback position and player parameter
 
@@ -65,9 +80,9 @@ handlers = ["Net.Register:player:2"]
 defaults to `1`; `player:0` means the callback has no player parameter. The selectors can
 be written in either order.
 
-A selector matches the full dotted path (`Net.register`), the first segment (`Net`) or the
-last segment (`register`), case-insensitively. Prefer the full dotted path so an unrelated
-method named `register` does not become a handler.
+A selector matches the full dotted path (`Net.Register`), the first segment (`Net`) or the
+last segment (`Register`), case-insensitively. Prefer the full dotted path so an unrelated
+method named `Register` does not become a handler.
 
 ## Check what Plut sees
 
@@ -76,22 +91,24 @@ plut trace .
 plut trace --models
 ```
 
-`plut trace .` prints the handler and its parameters, and `plut trace --models` prints the
-effective model:
+`plut trace .` prints the handlers it sees, including inferred wrapper handlers and
+configured targets, and `plut trace --models` prints the effective model:
 
 ```text
 taint model
-  handlers: Net.register
+  handlers: Net.Register
 ```
 
-If the wrapper call does not show up as a handler, check the call path and the argument
-order.
+If an inferred wrapper does not show up as a handler, check the call path and the argument
+order, or add it to `[taint] handlers`.
 
 ## Limits
 
-- The callback argument and the player parameter are described by `:callback:N` and
-  `:player:N`. A wrapper that computes the callback dynamically (a lookup table, a string
-  name) or registers it from inside another function call still needs a custom rule.
+- Automatic inference covers direct parameter registration and a single forwarding
+  closure whose player argument is clear. A wrapper that looks up the callback by string,
+  stores it in a table and registers it elsewhere, re-exports another module, aliases the
+  event through a local before `Connect`, or passes the callback through another function
+  needs `[taint] handlers` or a custom rule.
 - `[taint] handlers` adds a registration call; it does not remove the built-in shapes.
 - The wrapper module's own body is not needed to recognize the handler. Its internal
   `Connect` call is still analyzed as ordinary server code.

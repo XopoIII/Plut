@@ -361,7 +361,7 @@ fn handler_name(tokens: &Significant<'_>, index: usize) -> Option<String> {
     tokens.identifier_at(connect + 2).map(ToOwned::to_owned)
 }
 
-fn definition(tokens: &Significant<'_>, name: &str) -> Option<usize> {
+pub(crate) fn definition(tokens: &Significant<'_>, name: &str) -> Option<usize> {
     for index in 0..tokens.len() {
         if tokens.symbol(index, Symbol::Local)
             && tokens.symbol(index + 1, Symbol::Function)

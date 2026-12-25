@@ -8,6 +8,7 @@ use plut_core::{Config, FileKind, Project, RunContext};
 use plut_report::style::{Role, Theme};
 use plut_syntax::ParsedFile;
 use plut_syntax::full_moon::ast::{Call, Expression, FunctionArgs, FunctionCall, Suffix};
+use plut_syntax::full_moon::node::Node as _;
 use plut_syntax::full_moon::tokenizer::Position;
 use plut_syntax::full_moon::visitors::{Visit, Visitor};
 use plut_taint::{
@@ -54,14 +55,32 @@ pub(super) fn project(
         .chain(config.taint.sinks.iter())
         .cloned()
         .collect();
+    let sources = load_sources(&project)?;
+    let seeds = plut_rules::project_handler_seeds(&project, &sources, &call_model);
 
     if stats {
-        let sources = load_sources(&project)?;
-        let coverage =
-            plut_rules::trust_boundary_coverage_with(&project, &sources, &extra_sinks, &call_model);
+        let coverage = plut_rules::trust_boundary_coverage_with_seeds(
+            &project,
+            &sources,
+            &extra_sinks,
+            &call_model,
+            &seeds,
+        );
         print_coverage(&mut out, &coverage, theme);
         return Ok(out);
     }
+
+    let seeds_by_path: std::collections::BTreeMap<std::path::PathBuf, &[plut_rules::HandlerSeed]> =
+        sources
+            .iter()
+            .enumerate()
+            .map(|(index, (source, _))| {
+                (
+                    source.relative.clone(),
+                    seeds.get(index).map_or(&[][..], Vec::as_slice),
+                )
+            })
+            .collect();
 
     for target in targets {
         if let Some(semantics) = plut_rules::semantics_for_config(target, &config.semantics) {
@@ -80,7 +99,16 @@ pub(super) fn project(
         let Ok(parsed) = ParsedFile::parse(&source) else {
             continue;
         };
-        trace_handlers(&mut out, &parsed, file, &extra_sinks, &call_model, theme);
+        let file_seeds = seeds_by_path.get(&file.relative).copied().unwrap_or(&[]);
+        trace_handlers(
+            &mut out,
+            &parsed,
+            file,
+            &extra_sinks,
+            &call_model,
+            file_seeds,
+            theme,
+        );
     }
 
     Ok(out)
@@ -136,9 +164,16 @@ fn trace_handlers(
     file: &plut_core::SourceFile,
     extra_sinks: &[String],
     model: &CallModel,
+    handler_seeds: &[plut_rules::HandlerSeed],
     theme: Theme,
 ) {
-    let found = handlers_with(&parsed.ast, model);
+    let mut found = handlers_with(&parsed.ast, model);
+    found.extend(plut_rules::ast_handlers(parsed, handler_seeds));
+    let mut unique = std::collections::BTreeSet::new();
+    found.retain(|handler| {
+        let key = handler.body.start_position().map_or(0, Position::bytes);
+        unique.insert(key)
+    });
     let targets = handler_paths_with(&parsed.ast, model);
     if found.is_empty() && targets.is_empty() {
         return;

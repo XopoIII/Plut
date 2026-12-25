@@ -34,6 +34,7 @@ pub(crate) fn coverage(
     sources: &[(SourceFile, LexedFile)],
     extra_sinks: &[String],
     model: &CallModel,
+    seeds: &[Vec<crate::HandlerSeed>],
 ) -> Coverage {
     let mut tainted: BTreeSet<usize> = BTreeSet::new();
     let mut reaching: BTreeSet<usize> = BTreeSet::new();
@@ -53,6 +54,7 @@ pub(crate) fn coverage(
         None,
         true,
         model,
+        seeds,
     );
 
     Coverage {

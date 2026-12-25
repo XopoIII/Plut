@@ -13,6 +13,24 @@ pub(crate) struct CallSite {
     pub arguments: Vec<usize>,
 }
 
+/// The index of the left parenthesis matching the right parenthesis at `close`.
+pub(crate) fn open_paren_before(tokens: &Significant<'_>, close: usize) -> Option<usize> {
+    let mut depth = 0usize;
+
+    for index in (0..=close).rev() {
+        if tokens.symbol(index, Symbol::RightParen) {
+            depth += 1;
+        } else if tokens.symbol(index, Symbol::LeftParen) {
+            depth = depth.checked_sub(1)?;
+            if depth == 0 {
+                return Some(index);
+            }
+        }
+    }
+
+    None
+}
+
 /// A call expression: its dotted path and argument ranges.
 pub(crate) struct CallExpr {
     pub path: Vec<String>,

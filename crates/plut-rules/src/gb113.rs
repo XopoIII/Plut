@@ -85,8 +85,21 @@ pub fn check_with(
     switches: &BTreeMap<String, String>,
     model: &plut_taint::CallModel,
 ) -> Vec<Finding> {
+    check_with_seeds(project, sources, switches, model, &[])
+}
+
+/// Follow a remote handler into local and required functions, including project-resolved
+/// handler seeds, and report a race in a callee body.
+#[must_use]
+pub fn check_with_seeds(
+    project: &Project,
+    sources: &[(SourceFile, LexedFile)],
+    switches: &BTreeMap<String, String>,
+    model: &plut_taint::CallModel,
+    seeds: &[Vec<crate::HandlerSeed>],
+) -> Vec<Finding> {
     if !enabled(switches) {
         return Vec::new();
     }
-    cross::check(project, sources, model)
+    cross::check(project, sources, model, seeds)
 }

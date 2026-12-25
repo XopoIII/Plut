@@ -20,10 +20,11 @@ use plut_syntax::full_moon::tokenizer::Symbol;
 use plut_taint::{CallModel, HandlerShape};
 
 use crate::HandlerSeed;
-use crate::gb101::handler::is_handler;
-use crate::gb101::scan::call_at;
+use crate::gb101::handler::{block_end, definition, is_handler, parameters};
+use crate::gb101::scan::{call_at, open_paren_before};
 use crate::gb103::{modules, resolve};
 use crate::tokens::Significant;
+use crate::wrapper_inference::{self, Wrapper};
 
 /// Project-resolved handler bodies, indexed like `sources`.
 #[must_use]
@@ -45,46 +46,143 @@ pub fn project_handler_seeds(
         .enumerate()
         .map(|(position, tokens)| requires(tokens, &index, position))
         .collect();
+    let wrappers = wrapper_inference::infer_wrappers(&significant, &exports);
     let mut seeds: Vec<Vec<HandlerSeed>> = vec![Vec::new(); sources.len()];
 
     for (file, tokens) in significant.iter().enumerate() {
         for position in 0..tokens.len() {
             if is_handler(tokens, position)
                 && let Some((from, to)) = handler_argument(tokens, position)
-                && let Some((target, name)) =
-                    resolve_path(&index, &requires, file, tokens, from, to)
             {
-                add_seed(
-                    &mut seeds[target],
+                seed_callback(
+                    &mut seeds,
+                    &significant,
+                    &index,
+                    &requires,
                     &exports,
-                    target,
-                    &name,
+                    file,
+                    tokens,
+                    from,
+                    to,
                     HandlerShape::default(),
                 );
             }
 
-            if model.is_empty() {
-                continue;
-            }
             let Some(call) = call_at(tokens, position) else {
                 continue;
             };
-            let Some(shape) = model.handler_shape(&call.path) else {
+            let configured = model.handler_shape(&call.path);
+            let inferred = if configured.is_none() {
+                inferred_wrapper(&wrappers, &requires[file], &call.path)
+            } else {
+                None
+            };
+            let Some((shape, argument)) = configured
+                .map(|shape| {
+                    let argument = shape
+                        .callback
+                        .map_or(call.args.len().saturating_sub(1), |index| index - 1);
+                    (shape, argument)
+                })
+                .or_else(|| inferred.map(|wrapper| (wrapper.shape, wrapper.callback)))
+            else {
                 continue;
             };
-            let argument = shape
-                .callback
-                .map_or(call.args.len().saturating_sub(1), |index| index - 1);
             let Some(&(from, to)) = call.args.get(argument) else {
                 continue;
             };
-            if let Some((target, name)) = resolve_path(&index, &requires, file, tokens, from, to) {
-                add_seed(&mut seeds[target], &exports, target, &name, shape);
-            }
+            seed_callback(
+                &mut seeds,
+                &significant,
+                &index,
+                &requires,
+                &exports,
+                file,
+                tokens,
+                from,
+                to,
+                shape,
+            );
         }
     }
 
     seeds
+}
+
+fn inferred_wrapper<'a>(
+    wrappers: &'a [BTreeMap<String, Wrapper>],
+    requires: &BTreeMap<String, usize>,
+    path: &[String],
+) -> Option<&'a Wrapper> {
+    if !(2..=3).contains(&path.len()) {
+        return None;
+    }
+    let target = *requires.get(path.first()?)?;
+    wrappers.get(target)?.get(path.last()?)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a callback seed needs both files' tokens, resolution tables and the call shape"
+)]
+fn seed_callback(
+    seeds: &mut [Vec<HandlerSeed>],
+    significant: &[Significant<'_>],
+    index: &resolve::Index<'_>,
+    requires: &[BTreeMap<String, usize>],
+    exports: &[BTreeMap<String, modules::FnDef>],
+    file: usize,
+    tokens: &Significant<'_>,
+    from: usize,
+    to: usize,
+    shape: HandlerShape,
+) {
+    if let Some(seed) = local_callback_seed(tokens, from, to, shape) {
+        push_seed(&mut seeds[file], seed);
+        return;
+    }
+    if let Some((target, name)) = resolve_path(index, requires, file, tokens, from, to) {
+        add_seed(
+            &mut seeds[target],
+            &significant[target],
+            exports,
+            target,
+            &name,
+            shape,
+        );
+    }
+}
+
+fn local_callback_seed(
+    tokens: &Significant<'_>,
+    from: usize,
+    to: usize,
+    shape: HandlerShape,
+) -> Option<HandlerSeed> {
+    let open = if from == to
+        && let Some(name) = tokens.identifier_at(from)
+        && let Some(open) = definition(tokens, name)
+    {
+        open
+    } else {
+        let function = (from..=to).find(|index| {
+            tokens.symbol(*index, Symbol::Function) && tokens.symbol(*index + 1, Symbol::LeftParen)
+        })?;
+        function + 1
+    };
+    let close = tokens.closing_paren(open)?;
+    let all = parameters(tokens, open, close, false);
+    let (params, player) = shape.split_params(&all);
+    let start = close + 1;
+    let end = block_end(tokens, start)?;
+    let open_byte = tokens.token(open)?.start_position().bytes();
+    Some(HandlerSeed {
+        params,
+        player,
+        start,
+        end,
+        open_byte,
+    })
 }
 
 fn requires(
@@ -188,6 +286,7 @@ fn resolve_path(
 
 fn add_seed(
     seeds: &mut Vec<HandlerSeed>,
+    tokens: &Significant<'_>,
     exports: &[BTreeMap<String, modules::FnDef>],
     target: usize,
     name: &str,
@@ -196,12 +295,32 @@ fn add_seed(
     let Some(definition) = exports.get(target).and_then(|module| module.get(name)) else {
         return;
     };
-    let (params, _player) = shape.split_params(&definition.params);
-    let seed = HandlerSeed {
-        params,
-        start: definition.start,
-        end: definition.end,
+    let Some(close) = definition.start.checked_sub(1) else {
+        return;
     };
+    let Some(open) = open_paren_before(tokens, close) else {
+        return;
+    };
+    let Some(open_byte) = tokens
+        .token(open)
+        .map(|token| token.start_position().bytes())
+    else {
+        return;
+    };
+    let (params, player) = shape.split_params(&definition.params);
+    push_seed(
+        seeds,
+        HandlerSeed {
+            params,
+            player,
+            start: definition.start,
+            end: definition.end,
+            open_byte,
+        },
+    );
+}
+
+fn push_seed(seeds: &mut Vec<HandlerSeed>, seed: HandlerSeed) {
     if seeds
         .iter()
         .any(|existing| existing.start == seed.start && existing.end == seed.end)

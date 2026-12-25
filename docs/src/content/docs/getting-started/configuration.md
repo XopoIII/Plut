@@ -34,7 +34,8 @@ runtime = "luneblox"
 timeout = 60
 
 [taint]
-# Project-defined trust boundary. By default the callback is the last argument, its
+# Project-defined trust boundary. Simple remote wrappers are inferred automatically;
+# this is the explicit fallback. By default the callback is the last argument, its
 # first parameter is the player and the rest come from the client. Add :callback:N or
 # :player:N (player:0 means no player parameter) for another wrapper shape.
 handlers = ["MyNet.Register"]

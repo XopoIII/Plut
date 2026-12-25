@@ -186,6 +186,275 @@ fn gb101_follows_a_custom_shape_wrapper_callback_in_a_module() {
 }
 
 #[test]
+fn inferred_wrapper_marks_a_callback_argument_as_a_handler() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onShop(function(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.onShop(callback)\n\
+         \tRemote.OnServerEvent:Connect(callback)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Shop.luau")
+    );
+}
+
+#[test]
+fn inferred_wrapper_handles_a_callback_that_is_not_the_last_argument() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onShop(function(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end, \"buy\")",
+        "local Handlers = {}\n\
+         function Handlers.onShop(callback, name)\n\
+         \tRemote.OnServerEvent:Connect(callback)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn inferred_forwarding_closure_marks_a_callback_without_a_player() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onShop(function(price)\n\
+         \tlocal coins = Owner.leaderstats.Coins\n\
+         \tcoins.Value -= price\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.onShop(callback)\n\
+         \tRemote.OnServerEvent:Connect(function(player, price)\n\
+         \t\tcallback(price)\n\
+         \tend)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn inferred_wrapper_feeds_the_flow_engine_too() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onShop(function(player, amount)\n\
+         \tDataStore:SetAsync(\"key\", amount)\n\
+         end, \"save\")",
+        "local Handlers = {}\n\
+         function Handlers.onShop(callback, name)\n\
+         \tRemote.OnServerEvent:Connect(callback)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB110".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb110::check_project_with_seeds(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn a_generic_callback_helper_is_not_inferred_as_a_wrapper() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.each(function(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.each(callback)\n\
+         \tfor _, item in list do\n\
+         \t\tcallback(item)\n\
+         \tend\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 0, "{findings:?}");
+}
+
+#[test]
+fn a_signal_connect_is_not_inferred_as_a_remote_handler() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onTick(function(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.onTick(callback)\n\
+         \tHeartbeat:Connect(callback)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 0, "{findings:?}");
+}
+
+#[test]
+fn inferred_forwarding_closure_keeps_the_player_position() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onShop(function(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.onShop(callback)\n\
+         \tRemote.OnServerEvent:Connect(function(player, price)\n\
+         \t\tcallback(player, price)\n\
+         \tend)\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn inferred_wrapper_infers_a_named_module_callback() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onShop(Handlers.onValue)",
+        "local Handlers = {}\n\
+         function Handlers.onShop(callback)\n\
+         \tRemote.OnServerEvent:Connect(function(player, price)\n\
+         \t\tcallback(price)\n\
+         \tend)\n\
+         end\n\
+         function Handlers.onValue(price)\n\
+         \tlocal coins = Owner.leaderstats.Coins\n\
+         \tcoins.Value -= price\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn inferred_wrapper_understands_on_server_invoke() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Handlers.onAsk(function(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.onAsk(callback)\n\
+         \tRemote.OnServerInvoke = function(player, price)\n\
+         \t\tcallback(player, price)\n\
+         \tend\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
 fn gb110_follows_a_custom_shape_wrapper_callback() {
     let fixture = fixture(
         "Net.Register(function(amount)\n\
