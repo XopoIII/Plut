@@ -6,11 +6,14 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use plut_core::{
-    Config, FileKind, Finding, Project, RunContext, Severity, SourceFile, Span, source_hash,
+    Config, FileKind, Finding, Project, RunContext, SourceFile, source_hash,
 };
 use plut_rules::{FileCtx, TargetMask};
 use plut_syntax::{LexedFile, ParsedFile};
 use rayon::prelude::*;
+
+mod cached;
+mod files;
 
 /// Analyze every file in the project.
 #[must_use]
@@ -358,7 +361,7 @@ fn analyze_file(
         Ok(source) => source,
         Err(error) => {
             return FileOutcome {
-                findings: vec![unreadable(&file.relative, &error)],
+                findings: vec![files::unreadable(&file.relative, &error)],
                 modules: Vec::new(),
                 client_modules: Vec::new(),
                 hash: None,
@@ -373,7 +376,7 @@ fn analyze_file(
         // A project rule still needs the parsed module, so a cached file is re-parsed
         // for that purpose only; its rules are not run again.
         let (modules, client_modules) =
-            cached_modules(file, &source, collect_modules, collect_clients);
+            cached::cached_modules(file, &source, collect_modules, collect_clients);
         return FileOutcome {
             findings,
             modules,
@@ -387,7 +390,7 @@ fn analyze_file(
     let mut client_modules = Vec::new();
     match file.kind {
         FileKind::Blink if !targets.intersects(TargetMask::ROBLOX) => {}
-        FileKind::Blink => findings.extend(blink(file, &source, switches)),
+        FileKind::Blink => findings.extend(files::blink(file, &source, switches)),
         FileKind::Luau => luau(
             LuauInput {
                 file,
@@ -414,36 +417,6 @@ fn analyze_file(
         modules,
         client_modules,
         hash: Some((file.relative.clone(), source_digest)),
-    }
-}
-
-/// Re-parse a cached file when a project rule needs its tokens.
-fn cached_modules(
-    file: &SourceFile,
-    source: &str,
-    collect_modules: bool,
-    collect_clients: bool,
-) -> (ModuleSources, ModuleSources) {
-    if !collect_modules && !collect_clients {
-        return (Vec::new(), Vec::new());
-    }
-    let Ok(parsed) = ParsedFile::parse(source) else {
-        return (Vec::new(), Vec::new());
-    };
-    if file.run_context == RunContext::Client {
-        let clients = if collect_clients {
-            vec![(file.clone(), parsed.lexed())]
-        } else {
-            Vec::new()
-        };
-        (Vec::new(), clients)
-    } else {
-        let modules = if collect_modules {
-            vec![(file.clone(), parsed.lexed())]
-        } else {
-            Vec::new()
-        };
-        (modules, Vec::new())
     }
 }
 
@@ -476,7 +449,7 @@ fn luau(
         collect_clients,
     } = input;
     match ParsedFile::parse(source) {
-        Err(error) => findings.push(unparseable(&file.relative, &error)),
+        Err(error) => findings.push(files::unparseable(&file.relative, &error)),
         Ok(parsed) => {
             let ctx = FileCtx {
                 file,
@@ -504,53 +477,5 @@ fn luau(
                 modules.push((file.clone(), parsed.lexed()));
             }
         }
-    }
-}
-
-fn blink(file: &SourceFile, source: &str, switches: &BTreeMap<String, String>) -> Vec<Finding> {
-    let mut out = Vec::new();
-
-    for rule in plut_rules::idl::rules() {
-        let enabled = match switches.get(rule.meta.id).map(String::as_str) {
-            Some("off") => false,
-            Some("on") => true,
-            _ => rule.meta.default_enabled,
-        };
-        if !enabled {
-            continue;
-        }
-        out.extend(plut_rules::idl::check(&file.relative, rule.meta, source));
-    }
-
-    out
-}
-
-fn unreadable(path: &std::path::Path, error: &std::io::Error) -> Finding {
-    Finding {
-        rule: "GB000".to_owned(),
-        severity: Severity::Error,
-        path: path.to_path_buf(),
-        line: 0,
-        column: 0,
-        span: Span::new(0, 0),
-        message: format!("file could not be read: {error}"),
-        help: None,
-        ..Default::default()
-    }
-}
-
-fn unparseable(path: &std::path::Path, error: &plut_syntax::ParseError) -> Finding {
-    Finding {
-        rule: "GB000".to_owned(),
-        severity: Severity::Error,
-        path: path.to_path_buf(),
-        line: 0,
-        column: 0,
-        span: Span::new(0, 0),
-        message: format!("file could not be parsed: {error}"),
-        help: Some(
-            "A file that does not parse is not analyzed. Fix the syntax, then re-run.".to_owned(),
-        ),
-        ..Default::default()
     }
 }
