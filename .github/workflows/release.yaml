@@ -42,7 +42,13 @@ jobs:
       - name: Publish in dependency order
         run: |
           set -eu
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          echo "workspace version: $version"
           for crate in plut-syntax plut-core plut-taint plut-report plut-rules plut-metrics plut-cli; do
+            if curl -fsS -H "User-Agent: plut-release" "https://crates.io/api/v1/crates/$crate/$version" >/dev/null 2>&1; then
+              echo "$crate $version is already published; skipping"
+              continue
+            fi
             echo "publishing $crate"
             attempt=1
             until cargo publish -p "$crate" --locked; do
