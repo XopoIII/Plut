@@ -662,7 +662,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plut-cli"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "anstream",
  "clap",
@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "plut-core"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "globset",
  "ignore",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "plut-metrics"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "plut-core",
  "plut-report",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "plut-report"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "anstyle",
  "plut-core",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "plut-rules"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "plut-core",
  "plut-syntax",
@@ -730,14 +730,14 @@ dependencies = [
 
 [[package]]
 name = "plut-syntax"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "full_moon",
 ]
 
 [[package]]
 name = "plut-taint"
-version = "2.24.0"
+version = "2.25.0"
 dependencies = [
  "plut-syntax",
 ]

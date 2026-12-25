@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.25.0 - 2026-12-25
+
+### Added
+
+- `GB503` `fragile-client-detection` now reports `gcinfo()` and `collectgarbage()` heap
+  samples in a file that also calls `Kick`, and recognizes executor-only services through
+  `GetService`, `:IsA` and `.ClassName` probes in addition to `FindService`.
+- A [Reviewing a client-side anti-cheat script](https://xopoiii.github.io/Plut/guides/reviewing-client-anticheat/)
+  guide covers the fragile client signals, the server end of a detection remote and what
+  belongs on the server. The client-side anti-cheat blog post links to it and covers
+  obfuscation, weak-table checks and executor-service probes.
+
 ## v2.24.0 - 2026-12-25
 
 ### Added
