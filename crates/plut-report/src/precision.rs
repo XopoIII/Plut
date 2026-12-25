@@ -30,7 +30,7 @@ impl Score {
     /// Confirmed findings over checked ones, or `None` when nothing was reviewed.
     #[must_use]
     pub fn precision(&self) -> Option<f64> {
-        (self.checked > 0).then(|| self.confirmed as f64 / self.checked as f64)
+        (self.checked > 0).then_some(self.confirmed as f64 / self.checked as f64)
     }
 
     /// The 95% Wilson score interval, which stays inside `0..=1` for small samples

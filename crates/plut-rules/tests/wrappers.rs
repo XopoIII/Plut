@@ -1,0 +1,149 @@
+//! Handler bodies resolved through a wrapper call or a named module handler.
+
+mod support;
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use plut_rules::{gb101, gb103, gb105, gb113, project_handler_seeds};
+
+use support::fixture;
+
+#[test]
+fn gb101_follows_a_named_handler_in_a_module() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(Handlers.onValue)",
+        "local Handlers = {}\n\
+         function Handlers.onValue(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb101_follows_a_configured_wrapper_callback_in_a_module() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Net.Register(\"buy\", Handlers.onValue)",
+        "local Handlers = {}\n\
+         function Handlers.onValue(player, price)\n\
+         \tplayer.leaderstats.Coins.Value -= price\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB101".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::empty().with_handler("Net.Register");
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb101::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb105_follows_a_named_handler_in_a_module() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Remote.OnServerEvent:Connect(Handlers.onMove)",
+        "local Handlers = {}\n\
+         function Handlers.onMove(player, speed)\n\
+         \tplayer.Character.Humanoid.WalkSpeed = speed\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB105".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::EMPTY;
+    let seeds = project_handler_seeds(&fixture.project, &fixture.sources, &model);
+    let findings = gb105::check_project(
+        &fixture.project,
+        &fixture.sources,
+        &switches,
+        &model,
+        &seeds,
+    );
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb103_follows_a_configured_wrapper_callback_into_a_module() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Net.Register(\"buy\", function(player, itemId)\n\
+         \tHandlers.buy(player, itemId)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.buy(player, itemId)\n\
+         \tplayer.leaderstats.Coins.Value -= itemId\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB103".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::empty().with_handler("Net.Register");
+    let findings = gb103::check_with(&fixture.project, &fixture.sources, &switches, &model, &[]);
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].path,
+        PathBuf::from("ServerScriptService/Handlers.luau")
+    );
+}
+
+#[test]
+fn gb113_follows_a_configured_wrapper_callback_into_a_module() {
+    let fixture = fixture(
+        "local Handlers = require(script.Parent.Handlers)\n\
+         Net.Register(\"buy\", function(player, itemId)\n\
+         \tHandlers.buy(player, itemId)\n\
+         end)",
+        "local Handlers = {}\n\
+         function Handlers.buy(player)\n\
+         \tlocal profile = Profiles[player]\n\
+         \tif profile.Coins < 10 then return end\n\
+         \tMarketplaceService:UserOwnsGamePassAsync(player, 123)\n\
+         \tprofile.Coins -= 10\n\
+         end\n\
+         return Handlers",
+    );
+
+    let switches = BTreeMap::from([("GB113".to_owned(), "on".to_owned())]);
+    let model = plut_taint::CallModel::empty().with_handler("Net.Register");
+    let findings = gb113::check_with(&fixture.project, &fixture.sources, &switches, &model);
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}

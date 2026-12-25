@@ -8,7 +8,7 @@
 //! payload. No language-server crate is needed for that.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use plut_core::Finding;
@@ -27,7 +27,7 @@ use workspace::Workspace;
 pub(crate) fn serve() -> std::process::ExitCode {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    let mut reader = BufReader::new(stdin.lock());
+    let mut reader = stdin.lock();
     let mut writer = stdout.lock();
     let mut documents: BTreeMap<String, Document> = BTreeMap::new();
     let mut workspace: Option<Workspace> = None;
