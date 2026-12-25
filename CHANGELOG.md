@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.24.0 - 2026-12-25
+
+### Added
+
+- `[taint] handlers` accepts optional `:callback:N` and `:player:N` selectors, so a
+  wrapper can pass its callback in any argument position and can hide the player or
+  place it at another callback parameter. `player:0` means the callback has no player
+  parameter and every parameter is client-controlled. A plain dotted name keeps the
+  previous default: last argument is the callback, first parameter is the player.
+- `plut_taint::HandlerShape` and `CallModel::with_handler_shape` expose the same shape
+  to library callers and custom rules.
+
 ## v2.23.0 - 2026-12-25
 
 ### Added
