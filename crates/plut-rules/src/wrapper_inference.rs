@@ -3,7 +3,10 @@
 //! The patterns are deliberately narrow: a module function parameter must be passed to
 //! `OnServerEvent:Connect` / `:Once` / `OnServerInvoke =` directly, or forwarded from an
 //! anonymous handler closure with a single callback call whose player argument is clear.
-//! Anything more dynamic stays with `[taint] handlers` or a custom rule.
+//! A `...` argument in that call is left alone: in a closure such as
+//! `function(player, ...) callback(player, ...) end` it forwards client arguments after the
+//! player, so the callback shape matches a direct `Connect(callback)`. Anything more
+//! dynamic stays with `[taint] handlers` or a custom rule.
 
 use std::collections::BTreeMap;
 
@@ -144,11 +147,6 @@ fn argument_shape(
         let Some(call) = call_at(tokens, index) else {
             continue;
         };
-        if call.args.iter().any(|(arg_from, arg_to)| {
-            (*arg_from..=*arg_to).any(|token| tokens.symbol(token, Symbol::Ellipsis))
-        }) {
-            return None;
-        }
         let player = call
             .args
             .iter()

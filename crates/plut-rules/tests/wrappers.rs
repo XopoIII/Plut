@@ -1,6 +1,8 @@
 //! Handler bodies resolved through a wrapper call or a named module handler.
 
 mod support;
+#[path = "wrappers/varargs.rs"]
+mod varargs;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
