@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.27.0 - 2026-12-25
+
+### Added
+
+- Remote wrapper inference now follows callback forwarding through `task.spawn`,
+  `task.defer`, `task.delay` and `pcall`, and through simple local helpers (`local cb =
+  callback`, `local function forward(...) ... end`, `local forward = function(...) ... end`).
+  The callback and player shape matches a direct `Connect(callback)`, with `task.delay`
+  skipping its delay argument, so handler rules report these wrappers without config.
+- Generated wrapper-shape tests cover the forwarding calls, callback argument position,
+  player position and no-player callbacks, along with unknown schedulers and non-remote
+  signals.
+
 ## v2.26.1 - 2026-12-25
 
 ### Fixed
