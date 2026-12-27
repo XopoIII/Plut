@@ -1,5 +1,67 @@
 # Changelog
 
+## v2.29.0 - 2026-12-27
+
+### Added
+
+- **Ten new Roblox exploit rules (`GB121`–`GB130`)**:
+  - `GB121` (`client-url-reaches-http-service`): SSRF and arbitrary URLs flowing from a client
+    into `HttpService:GetAsync`, `PostAsync` or `RequestAsync`.
+  - `GB122` (`untrusted-teleport-data`): `player:GetJoinData().TeleportData` committed directly
+    to authoritative state without server-side re-verification.
+  - `GB123` (`unauthenticated-privileged-remote`): remote handlers calling `BanAsync`,
+    `UnbanAsync`, `MessagingService:PublishAsync`, `InsertService:LoadAsset` or kicking another
+    player without a server-side caller authorization check.
+  - `GB124` (`negative-quantity-economy-exploit`): client-controlled quantities subtracted from
+    currency/state without a positive bound (`> 0`), including handlers guarded only by `typeof`.
+  - `GB125` (`unvalidated-network-ownership`): `SetNetworkOwner` called on a client-selected
+    part or with a client-selected target player.
+  - `GB126` (`datastore-read-modify-write-race`): `DataStore:GetAsync` followed by `SetAsync`
+    instead of atomic `UpdateAsync` (opt-in; enabled in `--profile audit` and `--profile economy`).
+  - `GB127` (`unreliable-remote-mutates-state`): `UnreliableRemoteEvent` handlers mutating
+    authoritative or persistent state.
+  - `GB128` (`unvalidated-prompt-or-click-distance`): `ProximityPrompt.Triggered` and
+    `ClickDetector.MouseClick` reward handlers missing distance or cooldown checks (opt-in;
+    enabled in `--profile audit`).
+  - `GB129` (`client-controls-tag-or-attribute-privilege`): client-controlled `CollectionService:AddTag`
+    names, `SetAttribute` keys, or privileged/currency attribute values.
+  - `GB130` (`memorystore-unvalidated-client-data`): unvalidated client values written into
+    cross-server `MemoryStoreService` maps or queues.
+- **Backdoor 2.0 (`GB205`–`GB210`) & Place/Project Audit (`GB601`–`GB605`)**:
+  - `GB205` (`external-asset-id-require`) with `[rule.GB205] allowed_asset_ids`, `GB206`
+    (`insert-service-external-asset`), `GB207` (`obfuscated-or-encoded-payload` covering Luraph,
+    MoonSec, IronBrew, Prometheus, PSU, `string.char`/`string.reverse`/`getfenv()[...]`), `GB208`
+    (`hidden-offscreen-code`), `GB209` (`webhook-or-exfiltration-url`) and `GB210`
+    (`runtime-script-injection`).
+  - `GB601` (`loadstring-enabled-in-place`) for `.rbxl`/`.rbxlx` and `default.project.json`,
+    `GB602` (`server-script-in-replicated-container`), `GB603` (`disabled-script-contains-backdoor`)
+    with `plut place --include-disabled`, `GB604` (`orphaned-remote-handler`) and `GB605`
+    (`datastore-missing-bind-to-close`).
+- **Scan profiles (`--profile ci|audit|backdoor|economy|strict`)** on `plut`, `plut place` and
+  `plut studio`.
+- **Attack surface mapper (`plut surface`)** with `human`, `markdown` and `json` output listing
+  detected frameworks, remote handlers, visible guards, receipt handlers, HTTP calls, DataStore
+  and MemoryStore writes, and prompt triggers.
+- **Zero-config Roblox framework detection** for Knit (`Service.Client:Method(player, ...)`),
+  Flamework, ByteNet (`player:2`), Zap, BridgeNet2, Warp, Red, RbxNet and vendored
+  ProfileStore/ProfileService/Lapis (including `.rbxl` scans without `wally.toml`).
+- **Self-contained `--format html` report** with client-side filtering, CWE links and
+  source-to-sink traces.
+- **Declarative custom rules (`.plut/rules/*.toml`)** running natively with zero external
+  runtime required alongside `.luau` custom rules.
+- **Expanded `--fix` patches** covering `GB304` (`safe`), `GB106`, `GB110`, `GB114`, `GB124`
+  and `GB403` (`review`).
+- **Expanded `secrets.rs`** recognizing `.ROBLOSECURITY`, Discord/Hyra/Lewisakura/Telegram
+  webhook URLs, PEM private keys, `glpat-`, `whsec_`, `rk_live_`, `npm_` and `sbp_`.
+
+### Changed
+
+- Graduated seven zero-FP security rules to default-on (`GB106`, `GB110`, `GB113`, `GB119`,
+  `GB203`, `GB309`, `GB906`) after measuring across real Roblox projects.
+- `plut-taint` now handles `:Once` and `:ConnectParallel` remote connections and tracks
+  `PositiveBound`, `Integer`, `Authorized`, `UrlAllowlist` and `math.clamp`/`math.floor`
+  sanitizer facts.
+
 ## v2.28.0 - 2026-12-25
 
 ### Added
