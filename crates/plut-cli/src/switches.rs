@@ -6,6 +6,104 @@ use clap::ValueEnum;
 use plut_core::Config;
 use plut_rules::Category;
 
+/// A curated scanning profile selected with `--profile`.
+///
+/// Unlike `--ruleset` (which only narrows), a profile enables the rules suited to a
+/// workflow—such as a deep security audit or a free-model backdoor sweep—while still
+/// allowing `--tests`, `--skips` and `[rules]` overrides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum Profile {
+    /// Default precision-first CI gate.
+    Ci,
+    /// All security rules, including opt-in detectors (excludes pure hygiene).
+    Audit,
+    /// Backdoor, obfuscation, secret and place-execution sweep.
+    Backdoor,
+    /// Currency, purchases, trading, `DataStore` and duplication rules.
+    Economy,
+    /// Every built-in rule (security and hygiene).
+    Strict,
+}
+
+impl Profile {
+    /// Turn on the rules belonging to this profile, without overriding explicit config.
+    fn apply(self, switches: &mut BTreeMap<String, String>) {
+        let ids: Vec<&str> = match self {
+            Self::Ci => return,
+            Self::Strict => plut_rules::all_meta()
+                .into_iter()
+                .map(|meta| meta.id)
+                .collect(),
+            Self::Audit => plut_rules::all_meta()
+                .into_iter()
+                .filter(|meta| !matches!(meta.category(), Some(Category::Hygiene)))
+                .map(|meta| meta.id)
+                .collect(),
+            Self::Backdoor => {
+                let mut ids: Vec<&str> = plut_rules::all_meta()
+                    .into_iter()
+                    .filter(|meta| {
+                        matches!(meta.category(), Some(Category::CodeExecution))
+                            || matches!(
+                                meta.id,
+                                "GB301"
+                                    | "GB302"
+                                    | "GB306"
+                                    | "GB502"
+                                    | "GB601"
+                                    | "GB602"
+                                    | "GB603"
+                                    | "GB604"
+                            )
+                    })
+                    .map(|meta| meta.id)
+                    .collect();
+                ids.sort_unstable();
+                ids
+            }
+            Self::Economy => plut_rules::all_meta()
+                .into_iter()
+                .filter(|meta| {
+                    matches!(
+                        meta.id,
+                        "GB101"
+                            | "GB103"
+                            | "GB107"
+                            | "GB110"
+                            | "GB113"
+                            | "GB116"
+                            | "GB122"
+                            | "GB124"
+                            | "GB126"
+                            | "GB127"
+                            | "GB309"
+                            | "GB310"
+                            | "GB311"
+                            | "GB901"
+                            | "GB902"
+                            | "GB903"
+                            | "GB905"
+                            | "GB906"
+                    )
+                })
+                .map(|meta| meta.id)
+                .collect(),
+        };
+
+        let narrow = matches!(self, Self::Backdoor | Self::Economy);
+        if narrow {
+            for meta in plut_rules::all_meta() {
+                switches
+                    .entry(meta.id.to_owned())
+                    .or_insert_with(|| "off".to_owned());
+            }
+        }
+        for id in ids {
+            switches.insert(id.to_owned(), "on".to_owned());
+        }
+    }
+}
+
 /// A rule family selected with `--ruleset`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Ruleset {
@@ -51,7 +149,16 @@ pub(crate) fn switches(config: &Config) -> BTreeMap<String, String> {
 
 /// Rule switches with an explicit `--all-rules` flag in addition to the environment.
 pub(crate) fn switches_with(config: &Config, force_all: bool) -> BTreeMap<String, String> {
-    switches_selected(config, force_all, &[], &[], &[])
+    switches_for(config, force_all, None, &[], &[], &[])
+}
+
+/// Rule switches with an explicit `--all-rules` flag and an optional `--profile`.
+pub(crate) fn switches_with_profile(
+    config: &Config,
+    force_all: bool,
+    profile: Option<Profile>,
+) -> BTreeMap<String, String> {
+    switches_for(config, force_all, profile, &[], &[], &[])
 }
 
 /// The first test or skip ID that no built-in rule owns. A typo must not silently turn
@@ -80,9 +187,22 @@ fn canonical(known: &BTreeMap<String, String>, id: &str) -> String {
 /// A ruleset narrows what runs: a rule outside every selected family is off, unless it
 /// was named explicitly with `--tests`. It does not turn a rule on, so a rule that is
 /// off by default stays off inside its family.
+#[cfg(test)]
 pub(crate) fn switches_selected(
     config: &Config,
     force_all: bool,
+    tests: &[String],
+    skips: &[String],
+    rulesets: &[Ruleset],
+) -> BTreeMap<String, String> {
+    switches_for(config, force_all, None, tests, skips, rulesets)
+}
+
+/// Rule switches with optional profile, test/skip selection and rule families.
+pub(crate) fn switches_for(
+    config: &Config,
+    force_all: bool,
+    profile: Option<Profile>,
     tests: &[String],
     skips: &[String],
     rulesets: &[Ruleset],
@@ -96,6 +216,13 @@ pub(crate) fn switches_selected(
     } else {
         config.rules.clone()
     };
+
+    if !all
+        && tests.is_empty()
+        && let Some(profile) = profile
+    {
+        profile.apply(&mut switches);
+    }
 
     if !tests.is_empty() {
         for value in switches.values_mut() {

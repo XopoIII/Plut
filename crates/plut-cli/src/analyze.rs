@@ -12,6 +12,7 @@ use rayon::prelude::*;
 
 mod cached;
 mod files;
+mod project;
 
 /// Analyze every file in the project.
 #[must_use]
@@ -30,9 +31,9 @@ pub(crate) fn project(
     let mut modules = Vec::new();
     let mut client_modules = Vec::new();
     let mut hashes: BTreeMap<std::path::PathBuf, String> = BTreeMap::new();
-    let call_model = plut_rules::call_model::from_config(&config.taint);
-    let collect_clients =
-        targets.intersects(TargetMask::ROBLOX) && plut_rules::gb311::enabled(switches);
+    let call_model = plut_rules::call_model::from_project(project, &config.taint);
+    let collect_clients = targets.intersects(TargetMask::ROBLOX)
+        && (plut_rules::gb311::enabled(switches) || project::needs_clients(switches));
     let collect_modules = targets.intersects(TargetMask::ROBLOX)
         && (plut_rules::gb101::enabled(switches)
             || plut_rules::gb103::enabled(switches)
@@ -51,7 +52,8 @@ pub(crate) fn project(
             || plut_rules::gb118::enabled(switches)
             || plut_rules::gb119::enabled(switches)
             || plut_rules::gb120::enabled(switches)
-            || plut_rules::gb311::enabled(switches));
+            || plut_rules::gb311::enabled(switches)
+            || project::needs_modules(switches));
 
     let cache = config.run.cache.then(|| {
         crate::cache::Cache::new(
@@ -237,6 +239,15 @@ fn project_rules(
         findings.retain(|finding| !plut_rules::gb902::supersedes(finding, &specific));
         findings.extend(specific);
     }
+    project::run(
+        project,
+        modules,
+        client_modules,
+        switches,
+        config,
+        targets,
+        findings,
+    );
 }
 
 /// The handler-based rules that also run on project-resolved handler bodies.

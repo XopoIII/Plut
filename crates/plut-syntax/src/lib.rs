@@ -20,11 +20,18 @@ pub struct ParsedFile {
     pub ast: Ast,
     /// Byte offset to line and column.
     pub line_index: LineIndex,
+    source: String,
     tokens: Vec<Token>,
     structural: Structural,
 }
 
 impl ParsedFile {
+    /// The original source text of the file.
+    #[must_use]
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
     /// The code tokens of the file, in source order, with trivia removed.
     #[must_use]
     pub fn tokens(&self) -> &[Token] {
@@ -79,6 +86,7 @@ impl ParsedFile {
 
         Ok(Self {
             ast,
+            source: source.to_owned(),
             tokens,
             line_index: LineIndex::new(source),
             structural,

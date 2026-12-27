@@ -25,9 +25,14 @@ plut --fix --fix-write --allow-migration
 | `migration` | only with `--allow-migration` | A mechanical API migration. |
 | `review` | never | A patch that needs a human or an agent to read the diff. |
 
-`GB110` currently ships a `review` patch: it inserts a `NaN`/infinity guard at the start of
-the handler. It is deliberately not applied automatically, because the guard changes the
-handler control flow and the reviewer has to decide whether the bound is correct.
+Rules that currently attach machine-readable patches:
+
+- `GB304` (`safe`): upgrades `http://` request URLs to `https://`.
+- `GB106` (`review`): replaces `.Name` / `.DisplayName` in privileged guards with `.UserId`.
+- `GB110` (`review`): inserts a `NaN`/infinity guard before `DataStore` writes.
+- `GB114` (`review`): inserts a `typeof`, `#str <= 256` and `utf8.len` guard before string sinks.
+- `GB124` (`review`): inserts a positive finite number guard (`> 0`) before economy subtractions.
+- `GB403` (`review`): binds discarded `pcall(...)` results with `local ok, err =`.
 
 ## Preconditions
 

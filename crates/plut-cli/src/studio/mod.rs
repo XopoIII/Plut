@@ -42,6 +42,10 @@ pub(crate) struct Args {
     #[arg(long)]
     pub all_rules: bool,
 
+    /// Curated scan profile: ci, audit, backdoor, economy or strict.
+    #[arg(long, value_enum, value_name = "NAME")]
+    pub profile: Option<crate::switches::Profile>,
+
     /// Only analyze scripts whose instance path matches this glob. Repeatable.
     #[arg(long, value_name = "GLOB")]
     pub filter: Vec<String>,
@@ -123,7 +127,7 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     let place = project::build(sources)?;
     let cwd = std::env::current_dir()?;
     let config = Config::load(args.config.as_deref(), &cwd)?;
-    let switches = crate::switches::switches_with(&config, args.all_rules);
+    let switches = crate::switches::switches_with_profile(&config, args.all_rules, args.profile);
     let rules = plut_rules::enabled_for(&switches, plut_rules::TargetMask::ROBLOX);
     let findings = analyze::project(
         &place.project,

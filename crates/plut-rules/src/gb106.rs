@@ -4,7 +4,7 @@
 //! privilege from either one is a bypass waiting for a rename. The rule only reports when
 //! the branch itself performs a privileged action; a name used for display stays quiet.
 
-use plut_core::{Finding, Severity};
+use plut_core::{Finding, FixSafety, Severity, TextEdit};
 use plut_syntax::full_moon::tokenizer::Symbol;
 
 use crate::gb101::handler::block_end;
@@ -33,7 +33,7 @@ static META: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a privileged branch is guarded by Player.Name or DisplayName",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports name-based authorization around a privileged call.
@@ -79,7 +79,7 @@ impl Rule for Gb106 {
                 continue;
             };
 
-            out.push(finding(
+            let mut item = finding(
                 &META,
                 ctx,
                 span,
@@ -89,7 +89,18 @@ impl Rule for Gb106 {
                      id or a permission the server grants."
                         .to_owned(),
                 ),
-            ));
+            );
+            if let Some(name_tok) = name_field_token(&tokens, index + 1, then)
+                && let Some(field_span) = tokens.span(name_tok, name_tok)
+            {
+                item.edits.push(TextEdit {
+                    start: field_span.start,
+                    end: field_span.end,
+                    replacement: "UserId".to_owned(),
+                });
+                item.fix_safety = Some(FixSafety::ReviewRequired);
+            }
+            out.push(item);
         }
 
         out
@@ -98,11 +109,17 @@ impl Rule for Gb106 {
 
 /// Whether the condition compares `.Name` or `.DisplayName` for equality.
 fn condition_uses_name(tokens: &Significant<'_>, start: usize, end: usize) -> bool {
-    (start..end).any(|index| {
-        tokens.symbol(index, Symbol::Dot)
-            && (tokens.identifier(index + 1, "Name") || tokens.identifier(index + 1, "DisplayName"))
+    name_field_token(tokens, start, end).is_some()
+}
+
+fn name_field_token(tokens: &Significant<'_>, start: usize, end: usize) -> Option<usize> {
+    (start..end).find_map(|index| {
+        (tokens.symbol(index, Symbol::Dot)
+            && (tokens.identifier(index + 1, "Name")
+                || tokens.identifier(index + 1, "DisplayName"))
             && (tokens.symbol(index + 2, Symbol::TwoEqual)
-                || tokens.symbol(index + 2, Symbol::TildeEqual))
+                || tokens.symbol(index + 2, Symbol::TildeEqual)))
+        .then_some(index + 1)
     })
 }
 

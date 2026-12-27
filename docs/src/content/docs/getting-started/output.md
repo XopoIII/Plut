@@ -65,6 +65,17 @@ plut --format markdown
 A compact table for a pull request comment or a GitHub step summary. The summary does not
 change the exit code.
 
+## HTML
+
+```sh
+plut --format html > plut-report.html
+```
+
+A single self-contained HTML report with zero external CDN dependencies: severity summary
+cards, live filtering by rule/severity/text, CWE links, exploit vectors, remediation
+guidance, and source-to-sink traces. Ideal for sharing a `.rbxl` or repository audit with
+a studio team.
+
 ## Prompt
 
 ```sh

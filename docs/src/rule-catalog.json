@@ -127,7 +127,7 @@
       "category": "trust-boundary",
       "confidence": "medium",
       "cwe": 290,
-      "default": false,
+      "default": true,
       "doc": "rules/gb106",
       "id": "GB106",
       "name": "authorization-by-player-name",
@@ -179,7 +179,7 @@
       "category": "trust-boundary",
       "confidence": "medium",
       "cwe": 20,
-      "default": false,
+      "default": true,
       "doc": "rules/gb110",
       "id": "GB110",
       "name": "untrusted-number-reaches-persistent-state",
@@ -218,7 +218,7 @@
       "category": "data-concurrency",
       "confidence": "medium",
       "cwe": 367,
-      "default": false,
+      "default": true,
       "doc": "rules/gb113",
       "id": "GB113",
       "name": "yield-before-state-commit",
@@ -296,7 +296,7 @@
       "category": "trust-boundary",
       "confidence": "high",
       "cwe": 116,
-      "default": false,
+      "default": true,
       "doc": "rules/gb119",
       "id": "GB119",
       "name": "unfiltered-client-text",
@@ -313,6 +313,136 @@
       "doc": "rules/gb120",
       "id": "GB120",
       "name": "client-value-reaches-project-sink",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 918,
+      "default": true,
+      "doc": "rules/gb121",
+      "id": "GB121",
+      "name": "client-url-reaches-http-service",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 345,
+      "default": true,
+      "doc": "rules/gb122",
+      "id": "GB122",
+      "name": "untrusted-teleport-data",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 306,
+      "default": true,
+      "doc": "rules/gb123",
+      "id": "GB123",
+      "name": "unauthenticated-privileged-remote",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 20,
+      "default": true,
+      "doc": "rules/gb124",
+      "id": "GB124",
+      "name": "negative-quantity-economy-exploit",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 863,
+      "default": true,
+      "doc": "rules/gb125",
+      "id": "GB125",
+      "name": "unvalidated-network-ownership",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "medium",
+      "cwe": 362,
+      "default": false,
+      "doc": "rules/gb126",
+      "id": "GB126",
+      "name": "datastore-read-modify-write-race",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "high",
+      "cwe": 754,
+      "default": true,
+      "doc": "rules/gb127",
+      "id": "GB127",
+      "name": "unreliable-remote-mutates-state",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "data-concurrency",
+      "confidence": "medium",
+      "cwe": 602,
+      "default": false,
+      "doc": "rules/gb128",
+      "id": "GB128",
+      "name": "unvalidated-prompt-or-click-distance",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "high",
+      "cwe": 269,
+      "default": true,
+      "doc": "rules/gb129",
+      "id": "GB129",
+      "name": "client-controls-tag-or-attribute-privilege",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "trust-boundary",
+      "confidence": "medium",
+      "cwe": 20,
+      "default": true,
+      "doc": "rules/gb130",
+      "id": "GB130",
+      "name": "memorystore-unvalidated-client-data",
       "severity": "warning",
       "targets": [
         "roblox"
@@ -354,7 +484,7 @@
       "category": "code-execution",
       "confidence": "high",
       "cwe": 94,
-      "default": false,
+      "default": true,
       "doc": "rules/gb203",
       "id": "GB203",
       "name": "obfuscated-loadstring",
@@ -380,6 +510,93 @@
         "lute",
         "luneblox",
         "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 829,
+      "default": false,
+      "doc": "rules/gb205",
+      "id": "GB205",
+      "name": "external-asset-id-require",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 829,
+      "default": true,
+      "doc": "rules/gb206",
+      "id": "GB206",
+      "name": "insert-service-external-asset",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 506,
+      "default": true,
+      "doc": "rules/gb207",
+      "id": "GB207",
+      "name": "obfuscated-or-encoded-payload",
+      "severity": "error",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 506,
+      "default": true,
+      "doc": "rules/gb208",
+      "id": "GB208",
+      "name": "hidden-offscreen-code",
+      "severity": "error",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "high",
+      "cwe": 200,
+      "default": false,
+      "doc": "rules/gb209",
+      "id": "GB209",
+      "name": "webhook-or-exfiltration-url",
+      "severity": "warning",
+      "targets": [
+        "roblox",
+        "lute",
+        "luneblox",
+        "bare"
+      ]
+    },
+    {
+      "category": "code-execution",
+      "confidence": "medium",
+      "cwe": 94,
+      "default": true,
+      "doc": "rules/gb210",
+      "id": "GB210",
+      "name": "runtime-script-injection",
+      "severity": "warning",
+      "targets": [
+        "roblox"
       ]
     },
     {
@@ -483,7 +700,7 @@
       "category": "isolation-runtime",
       "confidence": "medium",
       "cwe": 362,
-      "default": false,
+      "default": true,
       "doc": "rules/gb309",
       "id": "GB309",
       "name": "process-receipt-not-idempotent",
@@ -632,6 +849,71 @@
       ]
     },
     {
+      "category": "isolation-runtime",
+      "confidence": "high",
+      "cwe": 94,
+      "default": true,
+      "doc": "rules/gb601",
+      "id": "GB601",
+      "name": "loadstring-enabled-in-place",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "high",
+      "cwe": 200,
+      "default": true,
+      "doc": "rules/gb602",
+      "id": "GB602",
+      "name": "server-script-in-replicated-container",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "high",
+      "cwe": 506,
+      "default": true,
+      "doc": "rules/gb603",
+      "id": "GB603",
+      "name": "disabled-script-contains-backdoor",
+      "severity": "error",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "low",
+      "cwe": 284,
+      "default": false,
+      "doc": "rules/gb604",
+      "id": "GB604",
+      "name": "orphaned-remote-handler",
+      "severity": "info",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
+      "category": "isolation-runtime",
+      "confidence": "medium",
+      "cwe": 362,
+      "default": false,
+      "doc": "rules/gb605",
+      "id": "GB605",
+      "name": "datastore-missing-bind-to-close",
+      "severity": "warning",
+      "targets": [
+        "roblox"
+      ]
+    },
+    {
       "category": "ecosystem",
       "confidence": "medium",
       "cwe": 862,
@@ -700,7 +982,7 @@
       "category": "ecosystem",
       "confidence": "medium",
       "cwe": 862,
-      "default": false,
+      "default": true,
       "doc": "rules/gb906",
       "id": "GB906",
       "name": "client-value-written-to-saved-profile",

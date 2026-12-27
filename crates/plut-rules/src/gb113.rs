@@ -30,7 +30,7 @@ static META: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a handler reads state, yields, then writes the same state without a lock",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports read-yield-write races in one handler.

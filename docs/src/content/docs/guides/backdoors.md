@@ -1,77 +1,54 @@
 ---
 title: "Backdoors in free models"
-description: "What a Roblox backdoor looks like in Luau, which four Plut rules catch it, and what static analysis cannot see."
+description: "What a Roblox backdoor looks like in Luau, which Plut rules catch it, and how to audit a free model or place file."
 ---
 
 A Roblox backdoor is code the game did not mean to run: a free model that calls
-`loadstring` on a computed string, a `require` of an id assembled at runtime, or a
-`getfenv` that hides its payload from every other tool. Plut reports those shapes with four
-rules and never flags a readable, reviewable literal.
+`loadstring` on a computed string, loads an external numeric asset ID with `require(id)`
+or `InsertService:LoadAsset`, hides payloads behind 200 spaces off-screen, or ships an
+obfuscated loader inside a disabled script.
 
-## The four rules
+## Run the backdoor profile
+
+Use `--profile backdoor` to turn on every code-execution, obfuscation, secret, and
+place-backdoor check in one command:
+
+```sh
+plut . --profile backdoor
+plut place model.rbxm --profile backdoor
+```
+
+## Backdoor rules
 
 | Rule | Default | What it reports |
 | --- | --- | --- |
-| [`GB201`](/Plut/rules/gb201/) | on | `loadstring` called with a string that is not a literal. |
+| [`GB201`](/Plut/rules/gb201/) | on | `loadstring` called with a string built at runtime. |
 | [`GB202`](/Plut/rules/gb202/) | on | `require` called with an id assembled at runtime. |
-| [`GB203`](/Plut/rules/gb203/) | off | `loadstring` handed a literal hidden in `\x` or `\ddd` escapes. |
+| [`GB203`](/Plut/rules/gb203/) | on | `loadstring` handed a literal hidden in `\x` or `\ddd` escapes. |
 | [`GB204`](/Plut/rules/gb204/) | off | A call to `getfenv` or `setfenv`. |
+| [`GB205`](/Plut/rules/gb205/) | off | `require(1234567890)` loading an external numeric Roblox asset ID. |
+| [`GB206`](/Plut/rules/gb206/) | on | `InsertService:LoadAsset` / `LoadAssetVersion` with a dynamic ID. |
+| [`GB207`](/Plut/rules/gb207/) | on | Known obfuscator fingerprints (Luraph, MoonSec, IronBrew, Prometheus, PSU) and encoded `require`/`loadstring` via `string.char`, `string.reverse`, or `getfenv()[...]`. |
+| [`GB208`](/Plut/rules/gb208/) | on | Dangerous code pushed far off-screen behind 160+ spaces or tabs. |
+| [`GB209`](/Plut/rules/gb209/) | off | Hardcoded Discord/Telegram webhook or raw paste payload URLs. |
+| [`GB210`](/Plut/rules/gb210/) | on | Runtime `Instance.new("Script")` or `.LinkedSource` assignment. |
+| [`GB601`](/Plut/rules/gb601/) | on | `ServerScriptService.LoadStringEnabled` enabled in a place or `default.project.json`. |
+| [`GB603`](/Plut/rules/gb603/) | on | Disabled script (`Disabled = true`) in a `.rbxl`/`.rbxm` file containing a backdoor pattern. |
+| [`GB604`](/Plut/rules/gb604/) | off | Server remote handler with no matching client caller in the project. |
 
-`GB203` and `GB204` are off by default because honest code sometimes uses them. Turn them
-on for an audit of a model you did not write:
+## Allowlisting trusted asset IDs
+
+If your game intentionally loads a reviewed numeric asset ID with `require(id)`, allowlist
+it in `plut.toml`:
 
 ```toml
-# plut.toml
-[rules]
-GB203 = "on"
-GB204 = "on"
+[rule.GB205]
+allowed_asset_ids = [1234567890]
 ```
-
-## Run only the backdoor checks
-
-`--ruleset backdoor` is an alias for the `code-execution` family. It narrows the run to
-those rules and does not turn an opt-in rule on, so combine it with the configuration
-above:
-
-```sh
-plut . --ruleset backdoor
-```
-
-A finding names the sink and the expression that feeds it:
-
-```lua
-local model = workspace.FreeModel
-local loader = model:FindFirstChild("Loader")
-loader.Disabled = false
-loadstring(require(loader))()
-```
-
-```text
-error[GB201] ServerScriptService/Model.server.luau:4:1
-  loadstring is called with a string built at runtime
-```
-
-## What it cannot see
-
-- Code that arrives at runtime from an HTTP response or another place and never reaches
-  `loadstring` in the source.
-- A backdoor hidden in a precompiled script whose `Source` was stripped from the place
-  file. `plut place` reports how many scripts had no source instead of calling the run
-  clean.
-- Malicious behaviour that uses only ordinary APIs: a remote that grants currency, a
-  `DataStore` write, a `Kick`. Those are the trust-boundary rules, not these.
-
-A quiet run over a free model means the four shapes above were not found. It is not proof
-that the model is safe; the [limitations page](/Plut/guides/limitations/) is part of the
-product.
 
 ## Audit a model before it ships
 
 1. Put the model in a test place or export it as `.rbxm`.
-2. Run `plut . --ruleset backdoor` on the project, or `plut place model.rbxm`.
-3. Read every `GB201` and `GB202` finding; a literal id or a `script.Parent` path is fine,
-   a computed one is not.
-4. Turn on `GB203` and `GB204` for third-party code and read what they report.
-
-The [place files guide](/Plut/guides/place/) covers the formats Plut can read without
-Studio or Rojo.
+2. Run `plut place model.rbxm --profile backdoor` (or `--format html > audit.html`).
+3. Review every `GB2xx` and `GB6xx` finding, including dormant disabled scripts (`GB603`).
+4. Check `plut surface .` to verify no unexpected remotes or `HttpService` calls were added.

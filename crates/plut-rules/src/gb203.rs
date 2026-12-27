@@ -19,7 +19,7 @@ static META: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ANY,
     contexts: ContextMask::ALL,
     summary: "loadstring is handed an escaped literal written to hide its text",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports a `loadstring` whose only argument is an escape-heavy string literal.

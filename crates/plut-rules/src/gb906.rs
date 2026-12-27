@@ -34,7 +34,7 @@ pub static GB906: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a client value is written into a saved profile framework",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports client values written into `ProfileStore`, `ProfileService`, Lapis or `DataStore2`.
@@ -139,7 +139,11 @@ pub fn check_with(
     model: &plut_taint::CallModel,
     seeds: &[Vec<HandlerSeed>],
 ) -> Vec<Finding> {
-    if !enabled(switches) || !dependencies_contain_profile(&project.dependencies) {
+    if !enabled(switches)
+        || !(dependencies_contain_profile(&project.dependencies)
+            || crate::frameworks::detect(project)
+                .contains(&crate::frameworks::Framework::ProfileStore))
+    {
         return Vec::new();
     }
 

@@ -3,7 +3,7 @@
 //! `http://` sends the request and its payload in the clear. For a game server that means
 //! tokens, cookies and player data are readable by anything on the path.
 
-use plut_core::{Finding, Severity};
+use plut_core::{Finding, FixSafety, Severity, TextEdit};
 use plut_syntax::full_moon::tokenizer::Symbol;
 
 use crate::tokens::Significant;
@@ -55,21 +55,21 @@ impl Rule for Gb304 {
                 continue;
             };
 
-            let insecure = (index + 3..close).any(|token| {
+            let insecure_token = (index + 3..close).find(|token| {
                 tokens
-                    .string_literal_text(token)
+                    .string_literal_text(*token)
                     .is_some_and(|url| url.starts_with("http://"))
             });
 
-            if !insecure {
+            let Some(url_token) = insecure_token else {
                 continue;
-            }
+            };
 
             let Some(span) = tokens.span(index, close) else {
                 continue;
             };
 
-            out.push(finding(
+            let mut item = finding(
                 &META,
                 ctx,
                 span,
@@ -78,7 +78,20 @@ impl Rule for Gb304 {
                     "Use https://, and treat anything the response contains as untrusted."
                         .to_owned(),
                 ),
-            ));
+            );
+            if let Some(url_span) = tokens.span(url_token, url_token)
+                && let Some(raw) = ctx.parsed.source().get(url_span.start..url_span.end)
+                && let Some(pos) = raw.find("http://")
+            {
+                let start = url_span.start + pos;
+                item.edits.push(TextEdit {
+                    start,
+                    end: start + 7,
+                    replacement: "https://".to_owned(),
+                });
+                item.fix_safety = Some(FixSafety::Safe);
+            }
+            out.push(item);
         }
 
         out

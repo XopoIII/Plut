@@ -461,6 +461,10 @@ fn sanitizer_names(set: SanitizerSet) -> Vec<&'static str> {
         Sanitizer::Owner,
         Sanitizer::OwnerKey,
         Sanitizer::FilteredText,
+        Sanitizer::PositiveBound,
+        Sanitizer::Integer,
+        Sanitizer::Authorized,
+        Sanitizer::UrlAllowlist,
     ];
     ALL.iter()
         .filter(|sanitizer| set.contains(**sanitizer))
@@ -479,6 +483,10 @@ fn sanitizer_names(set: SanitizerSet) -> Vec<&'static str> {
             Sanitizer::Owner => "Owner",
             Sanitizer::OwnerKey => "OwnerKey",
             Sanitizer::FilteredText => "FilteredText",
+            Sanitizer::PositiveBound => "PositiveBound",
+            Sanitizer::Integer => "Integer",
+            Sanitizer::Authorized => "Authorized",
+            Sanitizer::UrlAllowlist => "UrlAllowlist",
         })
         .collect()
 }

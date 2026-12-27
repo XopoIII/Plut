@@ -14,6 +14,7 @@ mod metrics;
 mod options;
 mod output;
 mod place;
+mod place_read;
 mod precision;
 mod project_cli;
 mod roots;
@@ -21,6 +22,7 @@ mod rules;
 mod rules_cli;
 mod studio;
 mod suppress;
+mod surface;
 mod switches;
 mod trace;
 mod triage;
@@ -28,48 +30,19 @@ mod validate;
 mod virtual_project;
 
 use color::{report_error, report_note};
-use options::{ConfidenceLevel, ContextsLevel, Level, ModelLevel, OutputFormat, TargetLevel};
+use options::{
+    ConfidenceLevel, ContextsLevel, FixArgs, Level, ModelLevel, OutputArgs, OutputFormat,
+    TargetLevel,
+};
 use rules_cli::rules_info;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
-use switches::switches_selected;
+use switches::switches_for;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Parser, Subcommand};
 use plut_core::{Config, Finding, ModelSource, Project};
 use plut_report::{Tally, baseline};
-
-/// Fix mode: show edits, apply them, or allow migrations.
-#[derive(Debug, Args)]
-struct FixArgs {
-    /// Show the machine-readable edits attached to findings, without writing them.
-    #[arg(long)]
-    fix: bool,
-
-    /// Apply the safe edits. Requires --fix.
-    #[arg(long, requires = "fix")]
-    fix_write: bool,
-
-    /// Allow migration edits (such as wait -> task.wait) on write. Requires --fix-write.
-    #[arg(long, requires = "fix_write")]
-    allow_migration: bool,
-}
-
-/// Switches that only affect what is printed.
-#[derive(Debug, Args)]
-struct OutputArgs {
-    /// Print each file's run context and exit.
-    #[arg(long)]
-    print_context: bool,
-
-    /// Print findings removed by a suppression comment.
-    #[arg(long)]
-    show_suppressed: bool,
-
-    /// Print where the project model came from.
-    #[arg(short, long)]
-    verbose: bool,
-}
 
 /// Security analysis for Luau and Roblox projects.
 #[derive(Debug, Parser)]
@@ -178,6 +151,10 @@ struct Cli {
     )]
     rulesets: Vec<switches::Ruleset>,
 
+    /// Curated scan profile: ci, audit, backdoor, economy or strict.
+    #[arg(long, value_enum, value_name = "NAME")]
+    profile: Option<switches::Profile>,
+
     /// Hide findings below this confidence.
     #[arg(long, value_enum, default_value_t = ConfidenceLevel::Low)]
     min_confidence: ConfidenceLevel,
@@ -205,6 +182,8 @@ enum Command {
     Studio(studio::Args),
     /// Explain the handlers, taint and sanitizers the engine sees.
     Trace(trace::Args),
+    /// Map the project's client-to-server attack surface and visible guards.
+    Surface(surface::Args),
     /// Analyze the scripts inside a .rbxl, .rbxlx, .rbxm or .rbxmx file.
     Place(place::Args),
     /// Create a minimal plut.toml and a custom-rules directory.
@@ -273,6 +252,15 @@ fn main() -> ExitCode {
         }
         Some(Command::Trace(args)) => {
             return match trace::run(args) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    report_error(error);
+                    ExitCode::from(2)
+                }
+            };
+        }
+        Some(Command::Surface(args)) => {
+            return match surface::run(args) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     report_error(error);
@@ -426,7 +414,14 @@ fn analyze_root(cli: &Cli, root: &Path) -> Result<RootReport, plut_core::Error> 
         project_cli::print_context(&project);
     }
 
-    let switches = switches_selected(&config, false, &cli.tests, &cli.skips, &cli.rulesets);
+    let switches = switches_for(
+        &config,
+        false,
+        cli.profile,
+        &cli.tests,
+        &cli.skips,
+        &cli.rulesets,
+    );
     let rules = plut_rules::enabled_for(&switches, target_mask);
     let mut root_findings = analyze::project(&project, &rules, &switches, &config, target_mask);
     root_findings.extend(drift::check(&project, &switches));

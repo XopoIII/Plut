@@ -30,7 +30,7 @@ static META: RuleMeta = RuleMeta {
     targets: TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "client text reaches other players without a TextService filter",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports unfiltered client text at a broadcast, a chat message or a server UI write.

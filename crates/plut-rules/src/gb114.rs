@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use plut_core::{Finding, Project, Severity, SourceFile, Span};
+use plut_core::{Finding, FixSafety, Project, Severity, SourceFile, Span, TextEdit};
 use plut_syntax::LexedFile;
 use plut_syntax::full_moon::ast::{
     Call, Expression, FunctionArgs, FunctionCall, Index, Stmt, Suffix, Var,
@@ -131,7 +131,7 @@ fn report(ctx: &FileCtx<'_>, node: &Node<'_>, state: &State) -> Option<Finding> 
     };
     let (span, value, sink, what) = call_sink(call, state)?;
 
-    Some(with_remediation(
+    let mut item = with_remediation(
         finding(
             &META,
             ctx,
@@ -152,7 +152,31 @@ fn report(ctx: &FileCtx<'_>, node: &Node<'_>, state: &State) -> Option<Finding> 
          the stack.",
         "Validate `utf8.len(value) ~= nil`, bound `#value`, and accept only the \
          fields the server expects instead of passing the client table through.",
-    ))
+    );
+    if what == "string"
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        && let Some(stmt_start) = call
+            .start_position()
+            .map(plut_syntax::full_moon::tokenizer::Position::bytes)
+    {
+        let source = ctx.parsed.source();
+        let line_start = source[..stmt_start].rfind('\n').map_or(0, |idx| idx + 1);
+        let indent: String = source[line_start..stmt_start]
+            .chars()
+            .take_while(|ch| *ch == ' ' || *ch == '\t')
+            .collect();
+        item.edits.push(TextEdit {
+            start: line_start,
+            end: line_start,
+            replacement: format!(
+                "{indent}if typeof({value}) ~= \"string\" or #{value} > 256 or utf8.len({value}) == nil then return end\n"
+            ),
+        });
+        item.fix_safety = Some(FixSafety::ReviewRequired);
+    }
+    Some(item)
 }
 fn call_sink(call: &FunctionCall, state: &State) -> Option<(Span, String, String, String)> {
     let method = last_method(call);

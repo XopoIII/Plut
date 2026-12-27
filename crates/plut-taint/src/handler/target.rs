@@ -44,7 +44,9 @@ pub(super) fn call_handler(call: &FunctionCall) -> Option<Target<'_>> {
             Suffix::Call(Call::MethodCall(method)) => {
                 let method_name = method.name().token().to_string();
                 let event = names.last()?.as_str();
-                if method_name == "Connect" && matches!(event, "OnServerEvent" | "OnServerInvoke") {
+                if matches!(method_name.as_str(), "Connect" | "Once" | "ConnectParallel")
+                    && matches!(event, "OnServerEvent" | "OnServerInvoke")
+                {
                     return first_argument_expression(method.args()).and_then(target);
                 }
             }

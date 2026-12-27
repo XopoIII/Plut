@@ -5,6 +5,7 @@ pub mod badge;
 pub mod baseline;
 pub mod codeclimate;
 pub mod gitlab;
+pub mod html;
 pub mod human;
 pub mod json;
 pub mod junit;
@@ -44,6 +45,8 @@ pub enum Format {
     Junit,
     /// `SonarQube` generic issues.
     SonarQube,
+    /// Self-contained interactive HTML report.
+    Html,
 }
 
 impl Format {
@@ -61,6 +64,7 @@ impl Format {
             Self::CodeClimate => "codeclimate",
             Self::Junit => "junit",
             Self::SonarQube => "sonarqube",
+            Self::Html => "html",
         }
     }
 }

@@ -99,8 +99,11 @@ fn connect_argument(
     definition: &modules::FnDef,
 ) -> Option<(usize, usize)> {
     let limit = (event + 9).min(definition.end);
-    let connect = (event + 1..limit)
-        .find(|index| tokens.identifier(*index, "Connect") || tokens.identifier(*index, "Once"))?;
+    let connect = (event + 1..limit).find(|index| {
+        tokens.identifier(*index, "Connect")
+            || tokens.identifier(*index, "Once")
+            || tokens.identifier(*index, "ConnectParallel")
+    })?;
     if !tokens.symbol(connect + 1, Symbol::LeftParen) {
         return None;
     }

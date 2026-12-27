@@ -46,6 +46,7 @@ const sidebar = [
 			'guides/reviewing-client-anticheat',
 			'guides/wrappers',
 			'guides/trace',
+			'guides/surface',
 			'guides/outside-roblox',
 			'guides/compiled-output',
 			'guides/semantics',

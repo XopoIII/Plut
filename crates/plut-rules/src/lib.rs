@@ -8,6 +8,7 @@ mod context;
 mod coverage_api;
 pub mod facts;
 mod flow;
+pub mod frameworks;
 mod project_handlers;
 pub use project_handlers::project_handler_seeds;
 mod seeded;
@@ -36,10 +37,26 @@ pub mod gb117;
 pub mod gb118;
 pub mod gb119;
 pub mod gb120;
+pub mod gb121;
+pub mod gb122;
+pub mod gb123;
+pub mod gb124;
+pub mod gb125;
+pub mod gb126;
+pub mod gb127;
+pub mod gb128;
+pub mod gb129;
+pub mod gb130;
 pub mod gb201;
 pub mod gb202;
 pub mod gb203;
 pub mod gb204;
+pub mod gb205;
+pub mod gb206;
+pub mod gb207;
+pub mod gb208;
+pub mod gb209;
+pub mod gb210;
 pub mod gb301;
 pub mod gb302;
 pub mod gb303;
@@ -58,6 +75,11 @@ pub mod gb501;
 pub mod gb502;
 pub mod gb503;
 pub mod gb504;
+pub mod gb601;
+pub mod gb602;
+pub mod gb603;
+pub mod gb604;
+pub mod gb605;
 pub mod gb901;
 pub mod gb902;
 pub mod gb903;
@@ -69,12 +91,15 @@ pub mod idl;
 pub mod luneblox;
 pub mod lute;
 mod marketplace;
+mod registry;
 pub mod roblox;
 mod script;
 pub mod secrets;
 mod sink;
 mod text;
 pub mod tokens;
+
+pub use registry::{all_meta, all_on, enabled, enabled_for, registry, targets_for};
 
 use plut_core::{Finding, Namespace, Severity, SourceFile, Span};
 use plut_syntax::ParsedFile;
@@ -268,149 +293,6 @@ fn namespace_for(id: &str) -> Namespace {
     } else {
         Namespace::Gb
     }
-}
-
-static RULES: &[&dyn Rule] = &[
-    &gb101::Gb101,
-    &gb102::Gb102,
-    &gb104::Gb104,
-    &gb105::Gb105,
-    &gb106::Gb106,
-    &gb107::Gb107,
-    &gb108::Gb108,
-    &gb109::Gb109,
-    &gb110::Gb110,
-    &gb111::Gb111,
-    &gb112::Gb112,
-    &gb113::Gb113,
-    &gb114::Gb114,
-    &gb115::Gb115,
-    &gb117::Gb117,
-    &gb118::Gb118,
-    &gb119::Gb119,
-    &gb201::Gb201,
-    &gb202::Gb202,
-    &gb203::Gb203,
-    &gb204::Gb204,
-    &gb301::Gb301,
-    &gb302::Gb302,
-    &gb303::Gb303,
-    &gb304::Gb304,
-    &gb306::Gb306,
-    &gb307::Gb307,
-    &gb308::Gb308,
-    &gb309::Gb309,
-    &gb310::Gb310,
-    &gb401::Gb401,
-    &gb402::Gb402,
-    &gb403::Gb403,
-    &gb404::Gb404,
-    &gb501::Gb501,
-    &gb502::Gb502,
-    &gb503::Gb503,
-    &gb504::Gb504,
-    &gb901::Gb901,
-    &gb903::Gb903,
-    &gb904::Gb904,
-    &gb905::Gb905,
-    &gb906::Gb906,
-    &luneblox::Lnb001,
-    &luneblox::Lnb002,
-    &luneblox::Lnb003,
-    &luneblox::Lnb004,
-    &luneblox::Lnb005,
-    &lute::Lt001,
-    &lute::Lt002,
-    &lute::Lt003,
-    &lute::Lt004,
-    &lute::Lt005,
-];
-
-/// The built-in rules, in report order.
-#[must_use]
-pub fn registry() -> &'static [&'static dyn Rule] {
-    RULES
-}
-
-/// The runtimes a rule applies to, taken from its metadata.
-#[must_use]
-pub fn targets_for(id: &str) -> TargetMask {
-    all_meta()
-        .into_iter()
-        .find(|meta| meta.id == id)
-        .map_or(TargetMask::ROBLOX, |meta| meta.targets)
-}
-
-/// Every built-in rule description, including the project-level rules that are not in
-/// [`registry`]. Used by `--list-rules`, `--explain` and SARIF metadata.
-#[must_use]
-pub fn all_meta() -> Vec<&'static RuleMeta> {
-    let mut rules: Vec<&'static RuleMeta> = registry().iter().map(|rule| rule.meta()).collect();
-    rules.extend(idl::rules().iter().map(|rule| rule.meta));
-    rules.push(&gb103::GB103);
-    rules.push(&gb120::GB120);
-    rules.push(&gb116::GB116);
-    rules.push(&gb902::GB902);
-    rules.push(&gb311::GB311);
-    rules.push(&idl::GB921);
-    rules.sort_by_key(|meta| meta.id);
-    rules
-}
-
-/// Every rule switched on, including the ones that are off by default.
-///
-/// Development mode: `PLUT_ALL_RULES=1` makes the scanner show everything it has, so a
-/// rule can be measured on a real project before its default is decided.
-#[must_use]
-pub fn all_on() -> std::collections::BTreeMap<String, String> {
-    let mut switches = std::collections::BTreeMap::new();
-
-    for rule in registry() {
-        switches.insert(rule.meta().id.to_owned(), "on".to_owned());
-    }
-    for rule in idl::rules() {
-        switches.insert(rule.meta.id.to_owned(), "on".to_owned());
-    }
-    switches.insert(gb103::GB103.id.to_owned(), "on".to_owned());
-    switches.insert(gb120::GB120.id.to_owned(), "on".to_owned());
-    switches.insert(gb902::GB902.id.to_owned(), "on".to_owned());
-    switches.insert(gb116::GB116.id.to_owned(), "on".to_owned());
-    switches.insert(gb311::GB311.id.to_owned(), "on".to_owned());
-    switches.insert(idl::GB921.id.to_owned(), "on".to_owned());
-
-    switches
-}
-
-/// The rules that should run, given per-rule switches such as `[rules] GB204 = "off"`.
-///
-/// `on` forces a rule that is off by default; `off` disables one that is on. Any other
-/// value leaves the rule's own default in place.
-#[must_use]
-pub fn enabled(switches: &std::collections::BTreeMap<String, String>) -> Vec<&'static dyn Rule> {
-    registry()
-        .iter()
-        .copied()
-        .filter(|rule| {
-            let meta = rule.meta();
-            match switches.get(meta.id).map(String::as_str) {
-                Some("off") => false,
-                Some("on") => true,
-                _ => meta.default_enabled,
-            }
-        })
-        .collect()
-}
-
-/// The rules that should run for these targets.
-#[must_use]
-pub fn enabled_for(
-    switches: &std::collections::BTreeMap<String, String>,
-    targets: TargetMask,
-) -> Vec<&'static dyn Rule> {
-    enabled(switches)
-        .into_iter()
-        .filter(|rule| rule.meta().targets.intersects(targets))
-        .collect()
 }
 
 #[cfg(test)]

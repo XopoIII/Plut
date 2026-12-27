@@ -32,7 +32,7 @@ static META: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a client-controlled number reaches DataStore without a NaN/Infinity check",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports client numbers that reach `DataStore:SetAsync` unsanitized.

@@ -5,6 +5,7 @@
 //! the JSON findings back into [`Finding`]s. A missing runtime is a note, not a failed
 //! scan: a project without custom rules never needs it.
 
+mod declarative;
 mod finding;
 mod manifest;
 mod runner;
@@ -31,16 +32,20 @@ pub(crate) fn check(
     switches: &BTreeMap<String, String>,
     targets: &[plut_core::Target],
 ) -> Vec<Finding> {
+    let mut findings = declarative::check(project, config, switches, targets);
     let rules = discover(&project.root, config);
     if rules.is_empty() {
-        return Vec::new();
+        return findings;
     }
 
     match scan(project, config, switches, &rules, targets) {
-        Ok(scan) => scan.findings,
+        Ok(scan) => {
+            findings.extend(scan.findings);
+            findings
+        }
         Err(note) => {
             crate::color::report_error(note);
-            Vec::new()
+            findings
         }
     }
 }

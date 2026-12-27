@@ -3,7 +3,7 @@
 //! `pcall(fn)` as a statement catches the error and discards it. The code then continues as
 //! if nothing happened, which is how a failed save becomes silent data loss.
 
-use plut_core::{Finding, Severity, Span};
+use plut_core::{Finding, FixSafety, Severity, Span, TextEdit};
 use plut_syntax::full_moon::ast::{Call, FunctionCall, Prefix, Stmt, Suffix};
 use plut_syntax::full_moon::node::Node as NodeTrait;
 use plut_syntax::full_moon::visitors::Visitor;
@@ -43,7 +43,7 @@ impl Rule for Gb403 {
             .spans
             .into_iter()
             .map(|span| {
-                finding(
+                let mut item = finding(
                     &META,
                     ctx,
                     span,
@@ -53,7 +53,14 @@ impl Rule for Gb403 {
                          fail loudly. A swallowed error is the hardest kind to find in production."
                             .to_owned(),
                     ),
-                )
+                );
+                item.edits.push(TextEdit {
+                    start: span.start,
+                    end: span.start,
+                    replacement: "local ok, err = ".to_owned(),
+                });
+                item.fix_safety = Some(FixSafety::ReviewRequired);
+                item
             })
             .collect()
     }

@@ -21,6 +21,7 @@ clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 plut-core.workspace = true
 plut-metrics.workspace = true
 plut-report.workspace = true

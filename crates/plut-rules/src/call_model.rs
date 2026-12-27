@@ -1,7 +1,18 @@
 //! Compile `[taint]` selectors into the engine's call model.
 
-use plut_core::TaintConfig;
+use plut_core::{Project, TaintConfig};
 use plut_taint::CallModel;
+
+/// Build the engine call model from the project's detected frameworks and `[taint]` config.
+///
+/// Explicit `[taint]` selectors come first so user overrides always take precedence over
+/// framework defaults.
+#[must_use]
+pub fn from_project(project: &Project, config: &TaintConfig) -> CallModel {
+    let base = from_config(config);
+    let frameworks = crate::frameworks::detect(project);
+    crate::frameworks::apply_to_call_model(base, &frameworks)
+}
 
 /// Build the engine call model from the validated configuration.
 ///

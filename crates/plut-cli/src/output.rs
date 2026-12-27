@@ -173,5 +173,11 @@ pub(crate) fn emit(input: Emit<'_>) {
         plut_report::Format::SonarQube => {
             print!("{}", plut_report::sonarqube::render(input.findings));
         }
+        plut_report::Format::Html => {
+            print!(
+                "{}",
+                plut_report::html::render(input.findings, input.tally, input.elapsed)
+            );
+        }
     }
 }

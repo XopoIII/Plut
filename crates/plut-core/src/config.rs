@@ -16,7 +16,8 @@ mod taint;
 
 pub use contexts::Contexts;
 pub use models::{
-    CustomConfig, Gb117Options, RuleOptions, RuntimeSemantics, SemanticsConfig, TraceConfig,
+    CustomConfig, Gb117Options, Gb205Options, RuleOptions, RuntimeSemantics, SemanticsConfig,
+    TraceConfig,
 };
 pub use run::{DEFAULT_EXCLUDES, RunConfig};
 pub use taint::{HandlerSpec, Selector, TaintConfig};

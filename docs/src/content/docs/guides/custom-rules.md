@@ -9,7 +9,25 @@ same shape as a built-in rule. The rules live with the project and run on every 
 Custom rules are additive. They use their own IDs, they appear in human, JSON and SARIF
 output, and they obey the same exit codes and baseline as the built-in catalog.
 
-## Install the runtime
+## Declarative TOML rules (no runtime required)
+
+For lightweight pattern checks that do not need a Luau runtime, drop a `*.toml` file into
+`.plut/rules/`. Declarative TOML rules run directly inside Plut on Linux, macOS and Windows
+with zero external dependencies:
+
+```toml
+# .plut/rules/no-debug-print.toml
+id = "C100"
+severity = "warning"
+confidence = "high"
+contexts = ["client"]
+message = "client code must not call print"
+help = "Use the project logger instead."
+match_calls = ["print", "warn"]
+# Optional: match_identifiers = ["_G"], match_strings = ["http://localhost"]
+```
+
+## Install the runtime (for Luau rules)
 
 Custom rules are executed by `luneblox`, the same Luau runtime the toolchain uses for
 scripts and CI helpers. It is not embedded in the analyzer; the analyzer starts it once

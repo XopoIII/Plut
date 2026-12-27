@@ -1,24 +1,16 @@
 //! `plut place`: analyze the scripts inside a `.rbxl`, `.rbxlx`, `.rbxm` or `.rbxmx`
 //! file without opening Studio.
-//!
-//! The place is read with the `rbx-dom` family, which implements the binary and XML
-//! formats. Every script with a `Source` property is mirrored into a temporary project and
-//! analysed by the normal pipeline. A script without `Source` cannot be analyzed; the
-//! command reports how many were skipped instead of pretending the file was clean.
 
-use std::fs::File;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Args as ClapArgs;
-use plut_core::{Config, ModelSource, RunContext};
+use plut_core::{Config, ModelSource};
 use plut_report::Tally;
-use rbx_dom_weak::types::Variant;
-use rbx_dom_weak::{WeakDom, ustr};
 
 use crate::analyze;
 use crate::color::report_note;
+use crate::place_read::read_with_audit;
 use crate::virtual_project::{self, VirtualScript};
 
 /// Arguments for `plut place`.
@@ -44,9 +36,24 @@ pub(crate) struct Args {
     #[arg(long)]
     pub all_rules: bool,
 
+    /// Curated scan profile: ci, audit, backdoor, economy or strict.
+    #[arg(long, value_enum, value_name = "NAME")]
+    pub profile: Option<crate::switches::Profile>,
+
     /// Write the extracted scripts to this directory for inspection.
     #[arg(long, value_name = "DIR")]
     pub dump: Option<PathBuf>,
+
+    /// Also analyze disabled scripts with the full rule set instead of backdoor-only checks.
+    #[arg(long)]
+    pub include_disabled: bool,
+}
+
+/// Extra security signals collected from the place's `DataModel`.
+#[derive(Debug, Default)]
+pub(crate) struct PlaceAudit {
+    pub loadstring_enabled: bool,
+    pub disabled_scripts: Vec<VirtualScript>,
 }
 
 /// Scripts that were found but not analyzed, and why.
@@ -78,7 +85,10 @@ pub(crate) enum Error {
 /// Run `plut place`.
 pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     let started = std::time::Instant::now();
-    let (scripts, skipped) = read(&args.file)?;
+    let (mut scripts, skipped, audit) = read_with_audit(&args.file)?;
+    if args.include_disabled {
+        scripts.extend(audit.disabled_scripts.iter().cloned());
+    }
 
     if scripts.is_empty() {
         report_note(format_args!(
@@ -94,7 +104,7 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     }
     if skipped.disabled > 0 {
         report_note(format_args!(
-            "place: {} disabled script(s) were not analyzed",
+            "place: {} disabled script(s) checked for backdoors",
             skipped.disabled
         ));
     }
@@ -119,15 +129,41 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
 
     let root = args.file.parent().unwrap_or_else(|| Path::new("."));
     let config = Config::load(args.config.as_deref(), root)?;
-    let switches = crate::switches::switches_with(&config, args.all_rules);
+    let switches = crate::switches::switches_with_profile(&config, args.all_rules, args.profile);
     let rules = plut_rules::enabled_for(&switches, plut_rules::TargetMask::ROBLOX);
-    let findings = analyze::project(
+    let mut findings = analyze::project(
         &place.project,
         &rules,
         &switches,
         &config,
         plut_rules::TargetMask::ROBLOX,
     );
+    if audit.loadstring_enabled && plut_rules::gb601::enabled(&switches) {
+        let label = args
+            .file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("place");
+        findings.push(plut_rules::gb601::finding_at(args.file.clone(), label));
+    }
+    if !args.include_disabled {
+        for script in &audit.disabled_scripts {
+            let file = plut_core::SourceFile {
+                path: PathBuf::from(&script.instance_path),
+                relative: PathBuf::from(&script.instance_path),
+                kind: plut_core::FileKind::Luau,
+                instance_path: script.instance_path.clone(),
+                class_name: script.class.clone(),
+                run_context: script.run_context,
+            };
+            findings.extend(plut_rules::gb603::check_disabled_script(
+                &file,
+                &script.source,
+                &switches,
+                &config.rule.gb205.allowed_asset_ids,
+            ));
+        }
+    }
 
     let files = place.project.files.len();
     let tally = Tally::new(files, &findings);
@@ -157,99 +193,6 @@ pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     }
 }
 
-/// Read every script with a `Source` property from a place or model file.
-pub(crate) fn read(path: &Path) -> Result<(Vec<VirtualScript>, Skipped), Error> {
-    let file = File::open(path).map_err(|source| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let reader = BufReader::new(file);
-
-    let dom = match extension(path).as_str() {
-        "rbxlx" | "rbxmx" => {
-            rbx_xml::from_reader_default(reader).map_err(|error| Error::Parse {
-                path: path.to_path_buf(),
-                message: error.to_string(),
-            })?
-        }
-        _ => rbx_binary::from_reader(reader).map_err(|error| Error::Parse {
-            path: path.to_path_buf(),
-            message: error.to_string(),
-        })?,
-    };
-
-    let mut scripts = Vec::new();
-    let mut skipped = Skipped::default();
-
-    for &child in dom.root().children() {
-        walk(&dom, child, &mut Vec::new(), &mut scripts, &mut skipped);
-    }
-
-    Ok((scripts, skipped))
-}
-
-fn walk(
-    dom: &WeakDom,
-    reference: rbx_dom_weak::types::Ref,
-    path: &mut Vec<String>,
-    scripts: &mut Vec<VirtualScript>,
-    skipped: &mut Skipped,
-) {
-    let Some(instance) = dom.get_by_ref(reference) else {
-        return;
-    };
-
-    // rbx-dom wraps the file's DataModel in its own DataModel. Drop the wrapper so the
-    // instance paths start at the service, not at a second "Place" node.
-    if instance.class.as_str() == "DataModel" && path.is_empty() {
-        for &child in instance.children() {
-            walk(dom, child, path, scripts, skipped);
-        }
-        return;
-    }
-
-    let name = instance.name.as_str().to_owned();
-    if path.is_empty()
-        && matches!(
-            name.as_str(),
-            "CoreGui" | "CorePackages" | "Chat" | "RobloxReplicatedStorage"
-        )
-    {
-        return;
-    }
-
-    path.push(name);
-    let instance_path = path.join("/");
-    let class = instance.class.as_str().to_owned();
-
-    if matches!(class.as_str(), "Script" | "LocalScript" | "ModuleScript") {
-        if disabled(instance) {
-            skipped.disabled += 1;
-            return;
-        }
-
-        match instance.properties.get(&ustr("Source")) {
-            Some(Variant::String(source)) => {
-                let run_context = run_context(instance, &class, &instance_path);
-
-                scripts.push(VirtualScript {
-                    instance_path,
-                    class,
-                    source: source.clone(),
-                    run_context,
-                });
-            }
-            _ => skipped.without_source += 1,
-        }
-    }
-
-    for &child in instance.children() {
-        walk(dom, child, path, scripts, skipped);
-    }
-
-    path.pop();
-}
-
 fn dump(scripts: &[VirtualScript], directory: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(directory)?;
 
@@ -262,56 +205,20 @@ fn dump(scripts: &[VirtualScript], directory: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// The context a script runs in. `Script` carries a serialized `RunContext` property in
-/// modern places; when it is absent or `Legacy`, the container decides, exactly as it
-/// does for a file in a Rojo tree.
-fn run_context(instance: &rbx_dom_weak::Instance, class: &str, instance_path: &str) -> RunContext {
-    if class == "LocalScript" {
-        return RunContext::Client;
-    }
-
-    if class == "Script"
-        && let Some(Variant::Enum(value)) = instance.properties.get(&ustr("RunContext"))
-    {
-        match value.to_u32() {
-            // RunContext: Legacy = 0, Server = 1, Client = 2, Plugin = 3.
-            1 => return RunContext::Server,
-            2 => return RunContext::Client,
-            // A plugin script does not run in a live place, so no live-place rule applies.
-            3 => return RunContext::Unknown,
-            _ => {}
-        }
-    }
-
-    RunContext::resolve(Path::new(&format!("{instance_path}.luau")), instance_path)
-}
-
-fn disabled(instance: &rbx_dom_weak::Instance) -> bool {
-    matches!(
-        instance.properties.get(&ustr("Disabled")),
-        Some(Variant::Bool(true))
-    )
-}
-
-fn extension(path: &Path) -> String {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-}
-
 #[cfg(test)]
 mod tests {
-
     use plut_core::RunContext;
 
-    use super::read;
+    use crate::place_read::read_with_audit;
 
     const PLACE: &str = r#"<roblox version="4">
   <Item class="DataModel" referent="RBX0">
     <Properties><string name="Name">Place</string></Properties>
     <Item class="ServerScriptService" referent="RBX1">
-      <Properties><string name="Name">ServerScriptService</string></Properties>
+      <Properties>
+        <string name="Name">ServerScriptService</string>
+        <bool name="LoadStringEnabled">true</bool>
+      </Properties>
       <Item class="Script" referent="RBX2">
         <Properties>
           <string name="Name">Shop</string>
@@ -334,7 +241,7 @@ end)]]></ProtectedString>
 </roblox>"#;
 
     #[test]
-    fn reads_scripts_with_their_instance_paths() {
+    fn reads_scripts_and_loadstring_property() {
         let path = std::env::temp_dir().join(format!(
             "plut-place-{}-{}.rbxlx",
             std::process::id(),
@@ -345,9 +252,10 @@ end)]]></ProtectedString>
         ));
         std::fs::write(&path, PLACE).expect("fixture");
 
-        let (scripts, skipped) = read(&path).expect("place");
+        let (scripts, skipped, audit) = read_with_audit(&path).expect("place");
         assert_eq!(skipped.without_source, 0);
         assert_eq!(skipped.disabled, 0);
+        assert!(audit.loadstring_enabled);
         assert_eq!(scripts.len(), 2);
         assert_eq!(scripts[0].instance_path, "ServerScriptService/Shop");
         assert_eq!(scripts[0].run_context, RunContext::Server);
@@ -355,70 +263,5 @@ end)]]></ProtectedString>
         assert_eq!(scripts[1].run_context, RunContext::Shared);
 
         let _ = std::fs::remove_file(path);
-    }
-
-    const CONTEXTS: &str = r#"<roblox version="4">
-  <Item class="DataModel" referent="RBX0">
-    <Properties><string name="Name">Place</string></Properties>
-    <Item class="ReplicatedStorage" referent="RBX1">
-      <Properties><string name="Name">ReplicatedStorage</string></Properties>
-      <Item class="Script" referent="RBX2">
-        <Properties>
-          <string name="Name">ClientScript</string>
-          <token name="RunContext">2</token>
-          <ProtectedString name="Source"><![CDATA[print("client")]]></ProtectedString>
-        </Properties>
-      </Item>
-      <Item class="Script" referent="RBX3">
-        <Properties>
-          <string name="Name">LegacyScript</string>
-          <ProtectedString name="Source"><![CDATA[print("legacy")]]></ProtectedString>
-        </Properties>
-      </Item>
-    </Item>
-    <Item class="ServerScriptService" referent="RBX4">
-      <Properties><string name="Name">ServerScriptService</string></Properties>
-      <Item class="Script" referent="RBX5">
-        <Properties>
-          <string name="Name">ServerScript</string>
-          <token name="RunContext">1</token>
-          <ProtectedString name="Source"><![CDATA[print("server")]]></ProtectedString>
-        </Properties>
-      </Item>
-    </Item>
-  </Item>
-</roblox>"#;
-
-    fn read_fixture(contents: &str) -> Vec<super::VirtualScript> {
-        let path = std::env::temp_dir().join(format!(
-            "plut-place-{}-{}.rbxlx",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
-        std::fs::write(&path, contents).expect("fixture");
-
-        let (scripts, _) = read(&path).expect("place");
-        let _ = std::fs::remove_file(path);
-        scripts
-    }
-
-    #[test]
-    fn reads_the_run_context_enum_and_falls_back_to_the_container() {
-        let scripts = read_fixture(CONTEXTS);
-        let context = |name: &str| {
-            scripts
-                .iter()
-                .find(|script| script.instance_path.ends_with(name))
-                .map(|script| script.run_context)
-                .expect("script")
-        };
-
-        assert_eq!(context("ClientScript"), RunContext::Client);
-        assert_eq!(context("ServerScript"), RunContext::Server);
-        // A legacy Script inherits its container: ReplicatedStorage is shared.
-        assert_eq!(context("LegacyScript"), RunContext::Shared);
     }
 }

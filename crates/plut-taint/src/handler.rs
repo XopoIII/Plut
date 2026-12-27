@@ -271,6 +271,40 @@ impl Visitor for Collect<'_> {
             self.found(target, HandlerShape::default());
         }
     }
+
+    fn visit_function_declaration(&mut self, node: &FunctionDeclaration) {
+        // Knit exposes `function MyService.Client:Method(player, ...)` directly as a
+        // RemoteFunction on the server. Require the `.Client:` segment AND a player-named
+        // first parameter so ordinary table methods stay quiet.
+        let names: Vec<String> = node
+            .name()
+            .names()
+            .iter()
+            .map(|token| token.token().to_string())
+            .collect();
+        let is_knit_client = node.name().method_name().is_some()
+            && names.last().is_some_and(|segment| segment == "Client");
+        if !is_knit_client {
+            return;
+        }
+        let first_param = node
+            .body()
+            .parameters()
+            .iter()
+            .find_map(|param| match param {
+                Parameter::Name(token) => Some(token.token().to_string()),
+                _ => None,
+            });
+        let looks_like_player = first_param.as_deref().is_some_and(|name| {
+            matches!(
+                name.to_ascii_lowercase().as_str(),
+                "player" | "plr" | "sender" | "client" | "who"
+            )
+        });
+        if looks_like_player {
+            self.push(node.body(), HandlerShape::default());
+        }
+    }
 }
 
 #[derive(Default)]

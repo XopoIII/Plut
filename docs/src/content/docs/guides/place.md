@@ -9,8 +9,9 @@ and XML formats, so it does not need Studio, Rojo or a sourcemap.
 
 ```sh
 plut place game.rbxl
-plut place game.rbxlx --format json
-plut place model.rbxm --all-rules
+plut place game.rbxlx --format html > audit.html
+plut place model.rbxm --profile backdoor
+plut place game.rbxl --include-disabled
 ```
 
 Supported extensions: `.rbxl`, `.rbxlx`, `.rbxm`, `.rbxmx`. The file type decides the
@@ -21,7 +22,10 @@ reader; the extension is case-insensitive.
 ## What it reads
 
 - Every `Script`, `LocalScript` and `ModuleScript` with a `Source` property.
-- A disabled script is skipped with a count in the log.
+- `ServerScriptService.LoadStringEnabled` (`GB601`) is checked directly on the `DataModel`.
+- Disabled scripts (`Disabled = true`) are automatically checked for dormant backdoor
+  patterns (`GB603`). Pass `--include-disabled` to run the full rule set on disabled
+  scripts as well.
 - A script without `Source` (for example a place saved without source) is reported, not
   silently treated as clean.
 - The instance path is the parent chain, so `ServerScriptService/Shop` stays the path used

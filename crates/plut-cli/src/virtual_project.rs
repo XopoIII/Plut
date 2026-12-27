@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use plut_core::{FileKind, ModelSource, Project, RunContext, SourceFile, is_generated};
 
 /// One script extracted from a place or a Studio scan.
+#[derive(Debug, Clone)]
 pub(crate) struct VirtualScript {
     pub instance_path: String,
     pub class: String,

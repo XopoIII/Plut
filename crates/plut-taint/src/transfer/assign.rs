@@ -132,7 +132,55 @@ fn assign_expression(
     }
 
     if let Some(Expression::FunctionCall(call)) = source_expr {
+        apply_numeric_call_sanitizers(target, call, state);
         apply_statement_effects(call, state, model);
+    }
+}
+
+/// Propagate `PositiveBound`, `Finite`, and `Integer` sanitizers from `math.clamp`,
+/// `math.floor`, `math.ceil`, and `math.round`.
+fn apply_numeric_call_sanitizers(
+    target: &Binding,
+    call: &plut_syntax::full_moon::ast::FunctionCall,
+    state: &mut State,
+) {
+    let path = condition::call_path(call);
+    let parts: Vec<&str> = path.iter().map(String::as_str).collect();
+    match parts.as_slice() {
+        ["math", "floor" | "ceil" | "round"] => {
+            state.sanitize(target, crate::sanitizer::Sanitizer::Integer);
+        }
+        ["math", "clamp"] => {
+            let args = call.suffixes().find_map(|suffix| match suffix {
+                Suffix::Call(plut_syntax::full_moon::ast::Call::AnonymousCall(args)) => {
+                    Some(args.as_ref())
+                }
+                _ => None,
+            });
+            if let Some(plut_syntax::full_moon::ast::FunctionArgs::Parentheses {
+                arguments, ..
+            }) = args
+            {
+                let mut iter = arguments.iter();
+                let _val = iter.next();
+                let min_arg = iter.next();
+                let max_arg = iter.next();
+                if min_arg.is_some() && max_arg.is_some() {
+                    state.sanitize(target, crate::sanitizer::Sanitizer::Finite);
+                }
+                if let Some(Expression::Number(token)) = min_arg
+                    && token
+                        .token()
+                        .to_string()
+                        .replace('_', "")
+                        .parse::<f64>()
+                        .is_ok_and(|value| value > 0.0)
+                {
+                    state.sanitize(target, crate::sanitizer::Sanitizer::PositiveBound);
+                }
+            }
+        }
+        _ => {}
     }
 }
 

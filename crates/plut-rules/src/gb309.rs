@@ -25,7 +25,7 @@ static META: RuleMeta = RuleMeta {
     targets: crate::TargetMask::ROBLOX,
     contexts: ContextMask::SERVER,
     summary: "a ProcessReceipt handler grants without checking the purchase id",
-    default_enabled: false,
+    default_enabled: true,
 };
 
 /// Reports a direct receipt handler that grants and never names the purchase id.

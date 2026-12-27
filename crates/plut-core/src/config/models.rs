@@ -49,6 +49,17 @@ pub struct RuleOptions {
     /// Options for the vehicle-remote rule.
     #[serde(rename = "GB117", alias = "gb117")]
     pub gb117: Gb117Options,
+    /// Options for external numeric `require(assetId)` checks.
+    #[serde(rename = "GB205", alias = "gb205")]
+    pub gb205: Gb205Options,
+}
+
+/// `[rule.GB205]`: allowlisted asset IDs that may be passed to `require(id)`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Gb205Options {
+    /// Numeric asset IDs the project explicitly trusts.
+    pub allowed_asset_ids: Vec<u64>,
 }
 
 /// `[rule.GB117]`: the vehicle remotes and the checks that guard them.

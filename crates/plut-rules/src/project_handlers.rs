@@ -215,6 +215,7 @@ fn handler_argument(tokens: &Significant<'_>, position: usize) -> Option<(usize,
     let connect = (position..tokens.len()).take(16).find(|token| {
         tokens.identifier(*token, "Connect")
             || tokens.identifier(*token, "Once")
+            || tokens.identifier(*token, "ConnectParallel")
             || tokens.identifier(*token, "On")
     })?;
     if !tokens.symbol(connect + 1, Symbol::LeftParen) {

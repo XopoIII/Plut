@@ -53,6 +53,15 @@ pub enum Sanitizer {
     /// `TextService:FilterStringAsync` is not filtered text; only the methods that
     /// extract a string from it are.
     FilteredText,
+    /// A positive lower bound such as `x > 0`, `x >= 1`, or `math.clamp(x, 1, max)`.
+    PositiveBound,
+    /// An integer check such as `x % 1 == 0` or `math.floor(x) == x`.
+    Integer,
+    /// A server-side authorization check on the player, such as `player.UserId == ...`,
+    /// `player:GetRankInGroup(...) >= ...`, or an admin lookup.
+    Authorized,
+    /// A URL allowlist or host check before an outbound HTTP request.
+    UrlAllowlist,
 }
 
 /// Whether the call returns text that has passed the platform filter.
@@ -99,14 +108,14 @@ pub fn filters_text_expression(expression: &plut_syntax::full_moon::ast::Express
 /// A set of sanitizer checks. This is a must-analysis set: a binding is sanitized
 /// on a merged path only when every incoming path sanitized it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
-pub struct SanitizerSet(u16);
+pub struct SanitizerSet(u32);
 
 impl SanitizerSet {
     /// No checks.
     pub const EMPTY: Self = Self(0);
 
     const fn bit(sanitizer: Sanitizer) -> Self {
-        Self(1 << (sanitizer as u16))
+        Self(1 << (sanitizer as u32))
     }
 
     /// Add one check.

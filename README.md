@@ -71,11 +71,16 @@ Nothing in the existing toolchain says a word about this file. Plut does.
   tree, a place file or Studio.
 - Parses Luau with `full_moon`; a file that fails to parse is a `GB000` finding, never a
   silent skip.
-- Runs 58 built-in rules: 48 `GB`, 5 LuneBlox (`LNB`) and 5 Lute (`LT`). `GB000` reports
+- Runs 79 built-in rules: 69 `GB`, 5 LuneBlox (`LNB`) and 5 Lute (`LT`). `GB000` reports
   a file that could not be analyzed; `plut --list-rules` prints the rest of the catalog.
-- Emits human, JSON, SARIF 2.1.0, Markdown, SVG and an agent prompt, and supports a
-  baseline file.
-- Runs project-specific rules written in Luau, with an AST and taint facts.
+- Recognizes popular Roblox frameworks (Knit, Flamework, ByteNet, Zap, ProfileStore,
+  KeepBlox, BlinkBlox) automatically, and checks `.rbxl` / `default.project.json` security
+  properties (`LoadStringEnabled`, disabled backdoor scripts).
+- Ships scan profiles (`--profile ci|audit|backdoor|economy|strict`), an attack-surface
+  mapper (`plut surface`), and human, JSON, SARIF 2.1.0, HTML, Markdown, SVG and prompt
+  outputs with a baseline file.
+- Runs project-specific rules written in TOML (zero dependencies) or Luau (with AST and
+  taint facts).
 - Speaks MCP on stdio for coding agents and LSP on stdio for editors.
 - Suggests fixes and measures maintainability metrics.
 
@@ -158,8 +163,13 @@ the whole registry over a file.
 # what will be analyzed, and where each file runs
 plut --print-context
 
-# analyze the current directory
+# analyze the current directory, or use a curated profile
 plut
+plut --profile audit
+plut --profile backdoor
+
+# map every remote, receipt, HttpService and DataStore entry point
+plut surface
 
 # analyze another project
 plut ../BlinkBlox
@@ -185,8 +195,9 @@ plut place game.rbxl
 # explain why a rule is quiet: handlers, taint and sanitizers
 plut trace
 
-# output for a pull request, or maintainability numbers
+# output for a pull request, standalone HTML report, or maintainability numbers
 plut --format markdown
+plut --format html > plut-report.html
 plut metrics ../fish --top 5
 ```
 
